@@ -1,0 +1,31 @@
+# =====================================================================
+# RUA Embodied Robotics Hub (.gitignore)
+# Keep the 21 upstream open-source git clones (01_ ~ 05_) untouched on
+# local disk while tracking only our original workbench, docs & results.
+# =====================================================================
+
+01_物理仿真引擎/
+02_机器人训练框架/
+03_操作基准与评测/
+04_云机器人平台/
+05_RUA具身智能体大脑/
+
+# Python / Virtual Environments / Caches
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+ENV/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Runtime logs & temporary spawned desktop 3D viewer scripts
+*.log
+00_统一整合工作台/outputs/_viewers/
+
+# OS metadata
+Thumbs.db
+Desktop.ini
+.DS_Store

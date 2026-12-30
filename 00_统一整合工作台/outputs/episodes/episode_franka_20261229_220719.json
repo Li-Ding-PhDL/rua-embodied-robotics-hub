@@ -1,0 +1,11 @@
+{
+  "episode_id": "episode_franka_20261229_220719",
+  "scene": "franka",
+  "num_frames": 1,
+  "duration_s": 0.0,
+  "state_dim": 19,
+  "action_dim": 12,
+  "npz_file": "episode_franka_20261229_220719.npz",
+  "saved_at": "2026-12-29 22:07:19",
+  "format": "LeRobot-compatible state-action-depth NPZ"
+}

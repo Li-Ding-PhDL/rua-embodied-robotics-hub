@@ -1,0 +1,159 @@
+{
+  "updated_at": "2026-12-30 20:31:09",
+  "hardware": {
+    "gpu_name": "NVIDIA RTX A6000",
+    "vram_used_mb": 2970,
+    "vram_total_mb": 49140,
+    "gpu_util_pct": 6,
+    "gpu_temp_c": 66,
+    "torch_version": "2.11.0+cu128",
+    "cuda_available": true,
+    "python_exe": "C:\\Users\\Q\\.embodied_ai_venv\\Scripts\\python.exe",
+    "wsl2_ready": true,
+    "wsl2_distro": "Ubuntu-22.04 (Running)"
+  },
+  "overview_chart": "benchmark_overview.png",
+  "results": {
+    "unitree_g1_mujoco": {
+      "demo_id": "unitree_g1_mujoco",
+      "status": "ok",
+      "timestamp": "2026-12-30 20:26:26",
+      "metrics": {
+        "机器人模型": "Unitree G1 (12-DOF, unitree_rl_gym)",
+        "6秒前进距离": "3.46 m",
+        "平均前进速度": "0.62 m/s (目标 0.65 m/s)",
+        "末态骨盆高度": "0.766 m (站立稳定)",
+        "单次策略推理延迟": "0.718 ms (50Hz 预算 20ms)",
+        "纯仿真吞吐率": "13,954 steps/s (27.9x 实时倍率)",
+        "含 3D 渲染耗时": "0.7 s"
+      },
+      "bench_fps": 13954.5,
+      "artifacts": [
+        "unitree_g1_walk.mp4",
+        "unitree_g1_frames.png",
+        "unitree_g1_3d_traj.png"
+      ]
+    },
+    "genesis_franka": {
+      "demo_id": "genesis_franka",
+      "status": "ok",
+      "timestamp": "2026-12-30 20:28:29",
+      "metrics": {
+        "物理后端": "Genesis CUDA GPU (RTX A6000)",
+        "抓取任务": "Franka Panda 7-DOF 逆解接近→夹取→抬起",
+        "方块初始/最高高度": "0.024 m -> 0.306 m",
+        "256 并行环境总吞吐": "98,960 env-steps/s",
+        "单步并行耗时": "2.59 ms / 256 envs",
+        "3D 抓取+渲染耗时": "11.7 s (89 帧)"
+      },
+      "bench_fps": 98960.2,
+      "artifacts": [
+        "genesis_franka_grasp.mp4",
+        "genesis_franka_grasp.png",
+        "genesis_franka_3d_traj.png"
+      ]
+    },
+    "newton_warp_gpu": {
+      "demo_id": "newton_warp_gpu",
+      "status": "ok",
+      "timestamp": "2026-12-30 20:28:44",
+      "metrics": {
+        "物理引擎": "Newton + Warp (1.20.1) on cuda:0",
+        "并行世界数": "256 个多体关节世界",
+        "GPU 并行吞吐": "365,510 world-steps/s",
+        "总步进耗时": "0.280 s (400 步 × 256 世界)",
+        "动态摆幅检验": "稳定收敛 (Z 摆幅 0.87 m)"
+      },
+      "bench_fps": 365510.1,
+      "artifacts": [
+        "newton_warp_3d.png"
+      ]
+    },
+    "motrixsim_bench": {
+      "demo_id": "motrixsim_bench",
+      "status": "ok",
+      "timestamp": "2026-12-30 20:28:49",
+      "metrics": {
+        "仿真引擎": "MotrixSim (installed)",
+        "跨仓库加载模型": "Unitree G1 人形机器人 (跨仓库加载自 unitree_rl_gym)",
+        "自由度数量 (DOF)": "19",
+        "单实例步进吞吐": "3,163 steps/s (6.3x 实时倍率)",
+        "3000 步耗时": "0.949 s"
+      },
+      "bench_fps": 3162.7,
+      "artifacts": [
+        "motrixsim_3d.png"
+      ]
+    },
+    "mujoco_ppo_rl": {
+      "demo_id": "mujoco_ppo_rl",
+      "status": "ok",
+      "timestamp": "2026-12-30 20:30:24",
+      "metrics": {
+        "训练设备": "cuda (NVIDIA RTX A6000)",
+        "训练前 → 训练后奖励": "25.7 → 249.9 (满分≈250)",
+        "训练总耗时 / 样本数": "84.4 s / 46,080 steps",
+        "本机 CUDA 策略延迟": "0.645 ms (比云端 55ms 快 85 倍)",
+        "LeRobot 框架状态": "v0.7.2 模仿学习蒸馏实测 40.9/250",
+        "已保存权重": "ppo_mujoco_policy.pt"
+      },
+      "bench_fps": 546.0,
+      "artifacts": [
+        "mujoco_ppo_eval.mp4",
+        "mujoco_ppo_3d_value.png"
+      ]
+    },
+    "sapien_mjlab_suite": {
+      "demo_id": "sapien_mjlab_suite",
+      "status": "ok",
+      "timestamp": "2026-12-30 20:30:47",
+      "metrics": {
+        "SAPIEN 引擎版本": "3.0.3 (ManiSkill3 3.0.1 + RoboTwin 底座)",
+        "SAPIEN 6刚体步进吞吐": "60,136 steps/s (250.6x 实时倍率)",
+        "mjlab 已注册 RL 任务数": "12 个官方任务",
+        "示例任务": "Mjlab-Cartpole-Balance, Mjlab-Cartpole-Swingup, Mjlab-Lift-Cube-Yam",
+        "MuJoCo-Warp 版本": "4.2.0 (mjlab + Playground 底座)"
+      },
+      "bench_fps": 60135.9,
+      "artifacts": [
+        "sapien_mjlab_3d.png"
+      ]
+    },
+    "canonmimic_rua_suite": {
+      "demo_id": "canonmimic_rua_suite",
+      "status": "ok",
+      "timestamp": "2026-12-30 20:31:03",
+      "metrics": {
+        "跨本体统一度量衡": "Unitree G1 + H1 + H1-2 + Go2 四足机器狗 (29 槽位对齐)",
+        "归一化高度一致性 z/h₀": "四本体均收敛于 0.98 ~ 1.06 (消除 3.1 倍腿长量纲差异)",
+        "移位扰动下开环盲抓成功率": "0.0% (0/6)",
+        "RUA五原语+自检补抓成功率": "83.3% (5/6，自动重规划救回 5 次)",
+        "失败自动归因机制": "已激活 (目标移位扰动 / 抓取滑脱 / 空间限幅 / FlashRUA急停)",
+        "联合评测物理步进吞吐": "4,201 steps/s"
+      },
+      "bench_fps": 4200.7,
+      "artifacts": [
+        "canonmimic_rua_3d.png"
+      ]
+    },
+    "isaac_robolab_mimic_suite": {
+      "demo_id": "isaac_robolab_mimic_suite",
+      "status": "ok",
+      "timestamp": "2026-12-30 20:31:08",
+      "metrics": {
+        "IsaacLab 免Kit引擎": "isaaclab 63.0.0 + isaaclab_newton 28.0.2 (直连 Newton GPU)",
+        "MimicNow 全身模型": "Unitree G1 29-DOF (nq=36, 324 组全身碰撞体对)",
+        "CUDA 自碰撞场吞吐": "2,218,873 poses/s (4096并行 LegGapNet+BodyGapNet)",
+        "RoboLab 评测平台": "robolab v0.3.3 + FastAPI 看板与策略客户端就绪",
+        "robolaunch 云边算子": "已校验 4 大 K8s 算子 (connectionHub, robot, fleet, devspace)"
+      },
+      "bench_fps": 2218872.6,
+      "artifacts": [
+        "isaac_mimic_robolab_3d.png"
+      ]
+    }
+  },
+  "repos_summary": {
+    "total": 22
+  }
+}
