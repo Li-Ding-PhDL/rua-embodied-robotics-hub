@@ -32,6 +32,21 @@ import torch.nn as nn
 import yaml
 from PIL import Image, ImageDraw, ImageFont
 
+from bio_jepa_brain import (
+    BioRoboticsCoordinator,
+    FAULT_CATALOG,
+    HAND_ACTUATOR_SUFFIXES,
+    HARDWARE_ALGORITHM_STACK,
+    SYNERGY_PRESETS,
+    min_jerk_alpha,
+    step_trap_alpha,
+)
+from bio_robot_spec import (
+    CROSS_STAR_ORDER,
+    SCREW_AND_PART_SPECS,
+    build_bio_jepa_rover_model,
+    build_exploded_joint_and_finger_model,
+)
 from rua_agent import RUABrain, compute_canonmimic_metrics, export_rgbd_pointcloud_ply
 
 HUB_DIR = Path(__file__).resolve().parent
@@ -156,7 +171,7 @@ HUMANOID_OBSTACLES_XML = """
 class Live3DEngine:
     """Dedicated single-thread OpenGL/MuJoCo real-time 3D + First-Person RGB-D sensor server."""
 
-    VALID_SCENES = ("g1", "h1", "h1_2", "go2", "franka", "aloha", "cartpole_ppo")
+    VALID_SCENES = ("bio_rover", "bio_exploded_cad", "g1", "h1", "h1_2", "go2", "franka", "aloha", "cartpole_ppo")
 
     def __init__(self, width: int = 896, height: int = 504):
         self.width = width
@@ -166,8 +181,8 @@ class Live3DEngine:
         self._lock = threading.Lock()
         self._cmd_lock = threading.Lock()
 
-        self._scene_id = "g1"
-        self._pending_scene: str | None = "g1"
+        self._scene_id = "bio_rover"
+        self._pending_scene: str | None = "bio_rover"
         self._paused = False
         self._pending_reset = False
         self._pending_push = False
@@ -175,12 +190,16 @@ class Live3DEngine:
         self._pending_clear_typed = False
 
         # Camera state
-        self._cam_azim = 135.0
-        self._cam_elev = -15.0
-        self._cam_dist = 2.6
-        self._cam_lookat = [0.0, 0.0, 0.75]
+        self._cam_azim = 136.0
+        self._cam_elev = -21.0
+        self._cam_dist = 1.50
+        self._cam_lookat = [0.42, 0.0, 0.58]
         self._cam_pan_override = False
         self._last_client_ts = time.monotonic()
+
+        # Bio-JEPA Cerebellum & 5-Dimension Co-Design Coordinator
+        self.bio = BioRoboticsCoordinator()
+        self._rover_pose = [0.0, 0.0, 0.0, 0.08, -0.06, 0.42]  # x, y, yaw, spine_lift, head_pan, head_tilt
 
         # Robot interactive commands
         self._walk_cmd = [0.60, 0.0, 0.0]  # vx, vy, yaw
@@ -372,7 +391,76 @@ class Live3DEngine:
                 self._cam_elev = float(np.clip(self._cam_elev + float(o.get("d_elev", 0.0)), -80.0, 40.0))
             if "zoom" in payload:
                 factor = float(payload["zoom"].get("factor", 1.0))
-                self._cam_dist = float(np.clip(self._cam_dist * factor, 0.85, 8.5))
+                self._cam_dist = float(np.clip(self._cam_dist * factor, 0.24, 8.5))
+            if "bio_cmd" in payload:
+                bc = payload["bio_cmd"]
+                with self.bio.lock:
+                    if "explode_ratio" in bc:
+                        self.bio.explode_ratio = float(np.clip(bc["explode_ratio"], 0.0, 1.0))
+                    if "active_part_id" in bc:
+                        self.bio.active_part_id = str(bc["active_part_id"])
+                    if bc.get("run_cross_star"):
+                        self.bio.cross_star_animating = True
+                        self.bio.cross_star_step = 0
+                        if self._scene_id != "bio_exploded_cad":
+                            self._pending_scene = "bio_exploded_cad"
+                    if "synergy_id" in bc and str(bc["synergy_id"]) in SYNERGY_PRESETS:
+                        self.bio.synergy_id = str(bc["synergy_id"])
+                        self.bio.use_custom_sliders = False
+                    if "traj_profile" in bc:
+                        self.bio.traj_profile = str(bc["traj_profile"])
+                    if "tendon_coupling" in bc:
+                        self.bio.tendon_coupling = float(np.clip(bc["tendon_coupling"], 0.35, 1.10))
+                    if "custom_fingers" in bc and isinstance(bc["custom_fingers"], dict):
+                        for fk, fv in bc["custom_fingers"].items():
+                            if fk in self.bio.custom_fingers:
+                                self.bio.custom_fingers[fk] = float(np.clip(fv, 0.0, 1.0))
+                        self.bio.use_custom_sliders = True
+                    if "auto_task" in bc:
+                        self.bio.auto_task = str(bc["auto_task"])
+                    if "active_camera" in bc:
+                        self.bio.active_camera = str(bc["active_camera"])
+                    if "fault" in bc and isinstance(bc["fault"], dict):
+                        for fk, fv in bc["fault"].items():
+                            if fk in self.bio.faults:
+                                self.bio.faults[fk] = bool(fv)
+                                if bool(fv):
+                                    # Turn off corresponding fix initially so user clearly sees the fault symptom!
+                                    self.bio.fixes[fk] = False
+                    if "fix" in bc and isinstance(bc["fix"], dict):
+                        for fk, fv in bc["fix"].items():
+                            if fk in self.bio.fixes:
+                                self.bio.fixes[fk] = bool(fv)
+                    if bc.get("clear_all_faults"):
+                        for fk in self.bio.faults:
+                            self.bio.faults[fk] = False
+                        self.bio.fixes["low_friction_slip"] = True
+                        self.bio.fixes["visual_occlusion"] = True
+                if "rover_pose" in bc and isinstance(bc["rover_pose"], dict):
+                    rp = bc["rover_pose"]
+                    keys = ("x", "y", "yaw", "spine", "head_pan", "head_tilt")
+                    bounds = ((-0.45, 0.22), (-0.35, 0.35), (-0.6, 0.6), (-0.05, 0.22), (-1.2, 1.2), (-0.25, 0.95))
+                    for idx_k, (kn, (lo, hi)) in enumerate(zip(keys, bounds)):
+                        if kn in rp:
+                            self._rover_pose[idx_k] = float(np.clip(rp[kn], lo, hi))
+                if "camera_preset" in bc:
+                    cp = str(bc["camera_preset"])
+                    self._cam_pan_override = True
+                    if cp == "rover_overview":
+                        self._cam_azim, self._cam_elev, self._cam_dist = 136.0, -21.0, 1.50
+                        self._cam_lookat = [0.42, 0.0, 0.58]
+                    elif cp == "hand_closeup":
+                        self._cam_azim, self._cam_elev, self._cam_dist = 46.0, -17.0, 0.40
+                        self._cam_lookat = [0.60, 0.01, 0.73]
+                    elif cp == "wrist_flange":
+                        self._cam_azim, self._cam_elev, self._cam_dist = 148.0, -18.0, 0.32
+                        self._cam_lookat = [0.50, -0.02, 0.74]
+                    elif cp == "exploded_joint":
+                        self._cam_azim, self._cam_elev, self._cam_dist = 116.0, -18.0, 0.88
+                        self._cam_lookat = [-0.02, 0.0, 0.34]
+                    elif cp == "exploded_finger":
+                        self._cam_azim, self._cam_elev, self._cam_dist = 125.0, -16.0, 0.54
+                        self._cam_lookat = [0.58, 0.04, 0.32]
             if "pan" in payload:
                 p = payload["pan"]
                 dx = float(p.get("dx", 0.0))
@@ -411,7 +499,13 @@ class Live3DEngine:
 
     def _reset_camera_defaults(self, scene_id: str) -> None:
         self._cam_pan_override = False
-        if scene_id == "g1":
+        if scene_id == "bio_rover":
+            self._cam_azim, self._cam_elev, self._cam_dist = 136.0, -21.0, 1.50
+            self._cam_lookat = [0.42, 0.0, 0.58]
+        elif scene_id == "bio_exploded_cad":
+            self._cam_azim, self._cam_elev, self._cam_dist = 115.0, -18.0, 1.05
+            self._cam_lookat = [0.18, 0.0, 0.32]
+        elif scene_id == "g1":
             self._cam_azim, self._cam_elev, self._cam_dist = 138.0, -16.0, 2.75
             self._cam_lookat = [0.0, 0.0, 0.72]
         elif scene_id in ("h1", "h1_2"):
@@ -780,8 +874,87 @@ class Live3DEngine:
             "track_body": -1,
         }
 
+    def _load_bio_jepa_rover(self) -> dict[str, Any]:
+        m = build_bio_jepa_rover_model()
+        m.vis.global_.offwidth = max(m.vis.global_.offwidth, self.width)
+        m.vis.global_.offheight = max(m.vis.global_.offheight, self.height)
+        d = mujoco.MjData(m)
+
+        arm_jnames = [
+            "arm_shoulder_pan_joint",
+            "arm_shoulder_lift_joint",
+            "arm_elbow_joint",
+            "arm_wrist_1_joint",
+            "arm_wrist_2_joint",
+            "arm_wrist_3_joint",
+        ]
+        arm_anames = [
+            "arm_shoulder_pan",
+            "arm_shoulder_lift",
+            "arm_elbow",
+            "arm_wrist_1",
+            "arm_wrist_2",
+            "arm_wrist_3",
+        ]
+        arm_home = [-0.247, -1.04, 2.542, -1.575, 1.335, -0.118]
+        d.joint("spine_lift").qpos = self._rover_pose[3]
+        d.joint("head_pan").qpos = self._rover_pose[4]
+        d.joint("head_tilt").qpos = self._rover_pose[5]
+        for jn, an, val in zip(arm_jnames, arm_anames, arm_home):
+            d.joint(jn).qpos = val
+            d.actuator(an).ctrl = val
+        d.actuator("act_spine_lift").ctrl = self._rover_pose[3]
+        d.actuator("act_head_pan").ctrl = self._rover_pose[4]
+        d.actuator("act_head_tilt").ctrl = self._rover_pose[5]
+
+        hand_act_ids = [m.actuator(f"arm_sh_rh_A_{suf}").id for suf in HAND_ACTUATOR_SUFFIXES]
+        init_hand = SYNERGY_PRESETS["rest"]["ctrl"]
+        for aid, hval in zip(hand_act_ids, init_hand):
+            d.ctrl[aid] = hval
+
+        mujoco.mj_forward(m, d)
+        return {
+            "kind": "bio_rover",
+            "title": "自研仿生轮臂五指灵巧机器人 Bio-JEPA-Rover v1（24-DOF 肌腱耦合手 + 五指触觉 + 18M Bio-JEPA 小脑）",
+            "model": m,
+            "data": d,
+            "arm_dof_idx": [int(m.joint(jn).dofadr[0]) for jn in arm_jnames],
+            "arm_q_idx": [int(m.joint(jn).qposadr[0]) for jn in arm_jnames],
+            "arm_act_ids": [int(m.actuator(an).id) for an in arm_anames],
+            "hand_act_ids": hand_act_ids,
+            "grasp_site_id": int(m.site("arm_sh_grasp_site").id),
+            "palm_bid": int(m.body("arm_sh_rh_palm").id),
+            "pad_gids": [int(m.geom(f"arm_sh_pad_{fn}").id) for fn in ("thumb", "index", "middle", "ring", "little")],
+            "touch_sids": [int(m.sensor(f"sens_touch_{fn}").adr[0]) for fn in ("thumb", "index", "middle", "ring", "little")],
+            "tendon_sids": [int(m.sensor(f"sens_tendon_{tc}").adr[0]) for tc in ("FFJ0", "MFJ0", "RFJ0", "LFJ0")],
+            "sim_t": 0.0,
+            "prev_vel": 0.0,
+            "prev_acc": 0.0,
+            "slip_boost": 0.0,
+            "track_body": -1,
+        }
+
+    def _load_exploded_cad(self) -> dict[str, Any]:
+        m = build_exploded_joint_and_finger_model()
+        m.vis.global_.offwidth = max(m.vis.global_.offwidth, self.width)
+        m.vis.global_.offheight = max(m.vis.global_.offheight, self.height)
+        d = mujoco.MjData(m)
+        mujoco.mj_forward(m, d)
+        return {
+            "kind": "bio_exploded_cad",
+            "title": "螺丝级谐波关节模组 + 三指节仿生肌腱手指 3D 爆炸装配台（8×M3×12 对角十字工序 & Dyneema 滑轮走线）",
+            "model": m,
+            "data": d,
+            "anim_t": 0.0,
+            "track_body": -1,
+        }
+
     def _build_scene(self, scene_id: str) -> dict[str, Any]:
         self._reset_camera_defaults(scene_id)
+        if scene_id == "bio_rover":
+            return self._load_bio_jepa_rover()
+        if scene_id == "bio_exploded_cad":
+            return self._load_exploded_cad()
         if scene_id in ("g1", "h1", "h1_2"):
             return self._load_unitree_humanoid(scene_id)
         if scene_id == "go2":
@@ -828,7 +1001,13 @@ class Live3DEngine:
             eye_cam.azimuth = math.degrees(yaw_rad)
             eye_cam.elevation = elev_deg
         else:
-            cam_name = "overhead_cam" if kind == "aloha" else "eye_cam"
+            if kind == "bio_rover":
+                with self.bio.lock:
+                    cam_name = self.bio.active_camera
+            elif kind == "aloha":
+                cam_name = "overhead_cam"
+            else:
+                cam_name = "eye_cam"
             cam_id = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_CAMERA, cam_name)
             if cam_id >= 0:
                 eye_cam.type = mujoco.mjtCamera.mjCAMERA_FIXED
@@ -921,8 +1100,16 @@ class Live3DEngine:
                 st["avoid_steer_vy"] *= 0.65
                 st["avoid_steer_yaw"] *= 0.65
 
-        draw.rectangle([4, 4, 152, 20], fill=(15, 23, 42))
-        draw.text((8, 5), f"第一视角 RGB 测距 ({len(detected_objs)}目标)", fill=(224, 242, 254), font=font)
+        draw.rectangle([4, 4, 174, 20], fill=(15, 23, 42))
+        cam_tag = "手眼腕部近景" if (kind == "bio_rover" and self.bio.active_camera == "wrist_cam") else "第一视角双目"
+        draw.text((8, 5), f"{cam_tag} ({len(detected_objs)}目标)", fill=(224, 242, 254), font=font)
+
+        if kind == "bio_rover" and self.bio.faults.get("visual_occlusion"):
+            # Visualize finger self-occlusion mask over central target ROI
+            draw.rectangle([68, 38, 252, 156], fill=(9, 13, 24), outline=(248, 113, 113), width=2)
+            fix_on = self.bio.fixes.get("visual_occlusion", False)
+            occ_msg = "自遮挡: Bio-JEPA触觉盲操锁定" if fix_on else "自遮挡: 纯视觉丢失目标漂移!"
+            draw.text((76, 88), occ_msg, fill=(52, 211, 153) if fix_on else (248, 113, 113), font=font)
 
         # 2) Build TURBO Metric Depth Heatmap (0.25m .. 5.5m)
         z_near, z_far = (0.25, 1.8) if kind == "franka" else (0.4, 5.5)
@@ -940,11 +1127,379 @@ class Live3DEngine:
         Image.fromarray(combo).save(buf, format="JPEG", quality=82)
         return buf.getvalue(), {"min_depth_m": round(min_d, 2), "objects": detected_objs[:4]}
 
+    def _step_bio_jepa_rover(self, st: dict[str, Any], do_push: bool, do_shuffle: bool) -> dict[str, str]:
+        m: mujoco.MjModel = st["model"]
+        d: mujoco.MjData = st["data"]
+
+        if do_shuffle:
+            rng = np.random.default_rng()
+            d.joint("bio_cube_jnt").qpos[:3] = [0.64 + float(rng.uniform(-0.04, 0.04)), float(rng.uniform(-0.05, 0.07)), 0.678]
+            d.joint("bio_pen_jnt").qpos[:3] = [0.64 + float(rng.uniform(-0.03, 0.03)), -0.15 + float(rng.uniform(-0.03, 0.03)), 0.695]
+            d.joint("bio_sphere_jnt").qpos[:3] = [0.66 + float(rng.uniform(-0.03, 0.04)), 0.19 + float(rng.uniform(-0.03, 0.03)), 0.674]
+            mujoco.mj_forward(m, d)
+
+        if do_push:
+            d.joint("bio_cube_jnt").qvel[:2] += np.array([0.25, -0.35])
+
+        with self._cmd_lock:
+            rp = list(self._rover_pose)
+        with self.bio.lock:
+            task_mode = self.bio.auto_task
+            profile_mode = self.bio.traj_profile
+            faults = dict(self.bio.faults)
+            fixes = dict(self.bio.fixes)
+
+        # Apply live friction physics change for Fault 3 (Oily fingertip vs Ridged Silicone Epidermis)
+        slip_fault_active = faults["low_friction_slip"] and not fixes["low_friction_slip"]
+        mu_now = 0.14 if slip_fault_active else 1.35
+        for gid in st["pad_gids"]:
+            m.geom_friction[gid, 0] = mu_now
+
+        # Determine task trajectory phase & 3D target + finger closure alpha
+        cyc_T = 6.4
+        tau_cyc = (st["sim_t"] % cyc_T) / cyc_T
+        alpha_fn = min_jerk_alpha if profile_mode == "min_jerk" else step_trap_alpha
+
+        cube_pos = d.body("bio_cube").xpos.copy()
+        pen_pos = d.body("bio_pen").xpos.copy()
+        sph_pos = d.body("bio_sphere").xpos.copy()
+        # Safeguard fallen objects back onto workbench automatically
+        if cube_pos[2] < 0.42:
+            d.joint("bio_cube_jnt").qpos[:7] = [0.61, 0.02, 0.665, 1, 0, 0, 0]
+            d.joint("bio_cube_jnt").qvel[:] = 0.0
+            cube_pos = np.array([0.61, 0.02, 0.665])
+        if pen_pos[2] < 0.42:
+            d.joint("bio_pen_jnt").qpos[:7] = [0.60, -0.10, 0.690, 1, 0, 0, 0]
+            d.joint("bio_pen_jnt").qvel[:] = 0.0
+            pen_pos = np.array([0.60, -0.10, 0.690])
+        if sph_pos[2] < 0.42:
+            d.joint("bio_sphere_jnt").qpos[:7] = [0.61, 0.16, 0.662, 1, 0, 0, 0]
+            d.joint("bio_sphere_jnt").qvel[:] = 0.0
+            sph_pos = np.array([0.61, 0.16, 0.662])
+
+        # Open pre-grasp hand posture with thumb CMC abducted wide ready for palmar caging
+        hand_open = np.zeros(20, dtype=np.float32)
+        hand_open[2] = 0.95
+        wrist_roll_offset = 0.0
+
+        # Reset table objects cleanly at the start of each 7.0s demonstration cycle so repeated loops stay crisp
+        prev_cyc = int(st.get("prev_cyc_idx", -1))
+        cur_cyc_idx = int(st["sim_t"] // cyc_T)
+        if task_mode != "manual_pose" and cur_cyc_idx != prev_cyc:
+            st["prev_cyc_idx"] = cur_cyc_idx
+            if cur_cyc_idx > 0:
+                d.joint("bio_cube_jnt").qpos[:7] = [0.61, 0.02, 0.665, 1, 0, 0, 0]
+                d.joint("bio_cube_jnt").qvel[:] = 0.0
+                d.joint("bio_pen_jnt").qpos[:7] = [0.60, -0.10, 0.690, 1, 0, 0, 0]
+                d.joint("bio_pen_jnt").qvel[:] = 0.0
+                d.joint("bio_sphere_jnt").qpos[:7] = [0.61, 0.16, 0.662, 1, 0, 0, 0]
+                d.joint("bio_sphere_jnt").qvel[:] = 0.0
+                mujoco.mj_forward(m, d)
+                cube_pos = d.body("bio_cube").xpos.copy()
+                pen_pos = d.body("bio_pen").xpos.copy()
+                sph_pos = d.body("bio_sphere").xpos.copy()
+
+        if task_mode == "manual_pose":
+            target_xyz = np.array([0.58 + rp[0], 0.0 + rp[1], 0.77 + 0.5 * rp[3]])
+            hand_goal = self.bio.compute_target_hand_ctrl()
+            close_s, close_ds, close_d3s = min_jerk_alpha(min(1.0, (st["sim_t"] % 2.4) / 1.2)) if not self.bio.use_custom_sliders else (1.0, 0.0, 0.0)
+            hand_cmd = hand_open + close_s * (hand_goal - hand_open) if not self.bio.use_custom_sliders else hand_goal
+            phase_label = "手动五指/肌腱自由调试"
+        elif task_mode == "pen_insert":
+            hand_goal = np.array(SYNERGY_PRESETS["tripod_pinch"]["ctrl"], dtype=np.float32)
+            socket_xyz = np.array([0.61, -0.22, 0.715])
+            p_base = np.array([0.60, -0.10, 0.690])
+            if tau_cyc < 0.18:
+                s, close_ds, close_d3s = alpha_fn(tau_cyc / 0.18)
+                target_xyz = p_base + np.array([-0.005, -0.055 * (1.0 - s) - 0.006 * s, 0.024])
+                hand_cmd = hand_open.copy()
+                phase_label = "双目定位掌心贴近细笔"
+            elif tau_cyc < 0.36:
+                s, close_ds, close_d3s = alpha_fn((tau_cyc - 0.18) / 0.18)
+                target_xyz = p_base + np.array([-0.005, -0.006, 0.024])
+                hand_cmd = hand_open + s * (hand_goal - hand_open)
+                phase_label = "三指精密对掌捏紧笔杆"
+            elif tau_cyc < 0.68:
+                s, close_ds, close_d3s = alpha_fn((tau_cyc - 0.36) / 0.32)
+                p_lift = p_base + np.array([-0.005, -0.006, 0.135])
+                p_over = socket_xyz + np.array([-0.005, -0.006, 0.085])
+                target_xyz = (1.0 - s) * p_lift + s * p_over
+                hand_cmd = hand_goal.copy()
+                phase_label = "悬空提笔移送倒角孔上方"
+            else:
+                s, close_ds, close_d3s = alpha_fn((tau_cyc - 0.68) / 0.32)
+                target_xyz = socket_xyz + np.array([-0.005, -0.006, 0.085 * (1.0 - min(1.0, s * 1.25))])
+                rel = max(0.0, (s - 0.72) / 0.28)
+                hand_cmd = hand_goal + rel * (hand_open - hand_goal)
+                phase_label = "垂直柔顺插装入孔"
+        elif task_mode == "sphere_reflex":
+            hand_goal = np.array(SYNERGY_PRESETS["power_grasp"]["ctrl"], dtype=np.float32) * 0.88
+            s_base = np.array([0.61, 0.16, 0.662])
+            if tau_cyc < 0.20:
+                s, close_ds, close_d3s = alpha_fn(tau_cyc / 0.20)
+                target_xyz = s_base + np.array([-0.005, -0.055 * (1.0 - s) - 0.006 * s, 0.022])
+                hand_cmd = hand_open.copy()
+                phase_label = "掌心侧向贴近脆弱球体"
+            elif tau_cyc < 0.40:
+                s, close_ds, close_d3s = alpha_fn((tau_cyc - 0.20) / 0.20)
+                target_xyz = s_base + np.array([-0.005, -0.006, 0.022])
+                hand_cmd = hand_open + s * (hand_goal - hand_open)
+                phase_label = "轻柔力控五指包络"
+            elif tau_cyc < 0.80:
+                s, close_ds, close_d3s = alpha_fn((tau_cyc - 0.40) / 0.40)
+                target_xyz = s_base + np.array([-0.005, -0.006, 0.022 + 0.125 * math.sin(math.pi * min(1.0, s * 1.3))])
+                hand_cmd = hand_goal.copy()
+                phase_label = "悬空 1kHz 触觉防滑保持"
+            else:
+                s, close_ds, close_d3s = alpha_fn((tau_cyc - 0.80) / 0.20)
+                target_xyz = s_base + np.array([-0.005, -0.006, 0.030])
+                hand_cmd = hand_goal + s * (hand_open - hand_goal)
+                phase_label = "轻放球体归位"
+        else:  # Default: cube_manip (Palm-caging 5-finger lift + mid-air finger gait & wrist rotation)
+            hand_goal = self.bio.compute_target_hand_ctrl()
+            c_base = np.array([0.61, 0.02, 0.665])
+            if tau_cyc < 0.20:
+                s, close_ds, close_d3s = alpha_fn(tau_cyc / 0.20)
+                target_xyz = c_base + np.array([-0.005, -0.055 * (1.0 - s) - 0.006 * s, 0.022])
+                hand_cmd = hand_open.copy()
+                phase_label = "五指张开侧向贴近魔方"
+            elif tau_cyc < 0.40:
+                s, close_ds, close_d3s = alpha_fn((tau_cyc - 0.20) / 0.20)
+                target_xyz = c_base + np.array([-0.005, -0.006, 0.022])
+                hand_cmd = hand_open + s * (hand_goal - hand_open)
+                phase_label = "最小急动度五指对掌锁紧"
+            elif tau_cyc < 0.80:
+                s, close_ds, close_d3s = alpha_fn((tau_cyc - 0.40) / 0.40)
+                lift_h = 0.13 * math.sin(math.pi * min(1.0, s * 1.35))
+                target_xyz = c_base + np.array([-0.005, -0.006, 0.022 + lift_h])
+                hand_cmd = hand_goal.copy()
+                gait_w = math.sin(2.0 * math.pi * 1.8 * st["sim_t"])
+                hand_cmd[7] = float(np.clip(hand_cmd[7] + 0.14 * gait_w, -0.34, 0.34))
+                hand_cmd[13] = float(np.clip(hand_cmd[13] - 0.14 * gait_w, -0.34, 0.34))
+                wrist_roll_offset = 0.22 * math.sin(2.0 * math.pi * s)
+                phase_label = f"悬空五指协同拨转 (抬高+{int((d.body('bio_cube').xpos[2]-0.664)*100)}cm)"
+            else:
+                s, close_ds, close_d3s = alpha_fn((tau_cyc - 0.80) / 0.20)
+                target_xyz = c_base + np.array([-0.005, -0.006, 0.032])
+                hand_cmd = hand_goal + s * (hand_open - hand_goal)
+                phase_label = "平稳放置释放"
+
+        # Fault 4: Visual Self-Occlusion without Bio-JEPA Multimodal Fusion -> severe target drift
+        if faults["visual_occlusion"] and not fixes["visual_occlusion"]:
+            t_now = st["sim_t"]
+            target_xyz = target_xyz + np.array(
+                [0.062 * math.sin(2.7 * t_now), 0.075 * math.cos(2.1 * t_now), 0.035 * math.sin(3.4 * t_now)]
+            )
+            phase_label = "⚠ 遮挡丢失目标(纯视觉漂移)"
+
+        # Fault 2: Un-prestressed Dyneema Tendon Slack (12mm deadzone -> distal/middle under-flexion)
+        if faults["tendon_slack"] and not fixes["tendon_slack"]:
+            for idx_t in (9, 12, 15, 19):
+                hand_cmd[idx_t] = max(0.0, float(hand_cmd[idx_t]) - 1.15)
+            for idx_p in (3, 8, 11, 14, 18):
+                hand_cmd[idx_p] = max(0.0, float(hand_cmd[idx_p]) - 0.55)
+        elif faults["tendon_slack"] and fixes["tendon_slack"]:
+            # M3 barrel preload + deadzone feedforward offset compensation
+            for idx_t in (9, 12, 15, 19):
+                hand_cmd[idx_t] = min(3.0, float(hand_cmd[idx_t]) + 0.12)
+
+        # Tier-2 1kHz Spinal Tactile Friction-Cone Micro-Slip Reflex Boost
+        touch_now = np.array([float(d.sensordata[sid]) for sid in st["touch_sids"]], dtype=np.float32)
+        total_fn = float(np.sum(touch_now))
+        slip_risk = float(np.clip(0.85 / (mu_now * max(0.35, total_fn)), 0.0, 1.5)) if total_fn > 0.05 else 0.0
+        if fixes["low_friction_slip"] and total_fn > 0.08 and slip_risk > 0.45:
+            st["slip_boost"] = min(0.42, st["slip_boost"] + 0.035)
+        else:
+            st["slip_boost"] = max(0.0, st["slip_boost"] * 0.90)
+        if st["slip_boost"] > 0.01:
+            for idx_g in (3, 6, 8, 9, 11, 12, 14, 15, 18, 19):
+                hand_cmd[idx_g] = min(2.9, float(hand_cmd[idx_g]) + st["slip_boost"])
+
+        # Drive Rover Omni-Base, Telescopic Spine, and Active Foveated Stereo Head tracking the hand!
+        d.actuator("act_rover_x").ctrl = rp[0]
+        d.actuator("act_rover_y").ctrl = rp[1]
+        d.actuator("act_rover_yaw").ctrl = rp[2]
+        d.actuator("act_spine_lift").ctrl = rp[3]
+        grasp_now = d.site_xpos[st["grasp_site_id"]].copy()
+        auto_pan = float(np.clip(math.atan2(grasp_now[1], max(0.25, grasp_now[0] - 0.08)), -0.9, 0.9))
+        d.actuator("act_head_pan").ctrl = auto_pan if task_mode != "manual_pose" else rp[4]
+        d.actuator("act_head_tilt").ctrl = rp[5]
+
+        # 6-DOF Damped-Least-Squares Pose IK (82° side-handshake opposable orientation + exact Tier-2 gravity compensation g(q))
+        ang_hs = math.radians(82.0)
+        ca_h, sa_h = math.cos(ang_hs), math.sin(ang_hs)
+        R_des = np.array([[1.0, 0.0, 0.0], [0.0, ca_h, -sa_h], [0.0, sa_h, ca_h]]) @ np.array(
+            [[0.0, 0.0, 1.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]], dtype=np.float64
+        )
+        jacp = np.zeros((3, m.nv))
+        jacr = np.zeros((3, m.nv))
+        dof_idx = st["arm_dof_idx"]
+        q_idx = st["arm_q_idx"]
+        act_ids = st["arm_act_ids"]
+        backlash_active = faults["screw_backlash"] and not fixes["screw_backlash"]
+
+        for sub in range(18):
+            st["sim_t"] += m.opt.timestep
+            err_p = np.clip(target_xyz - d.site_xpos[st["grasp_site_id"]], -0.06, 0.06)
+            R_cur = d.xmat[st["palm_bid"]].reshape(3, 3)
+            err_r = 0.5 * (
+                np.cross(R_cur[:, 0], R_des[:, 0])
+                + np.cross(R_cur[:, 1], R_des[:, 1])
+                + np.cross(R_cur[:, 2], R_des[:, 2])
+            )
+            err_6 = np.concatenate([2.6 * err_p, 1.8 * 0.45 * err_r])
+            mujoco.mj_jacSite(m, d, jacp, jacr, st["grasp_site_id"])
+            J = np.vstack([jacp[:, dof_idx], 0.45 * jacr[:, dof_idx]])
+            dq = J.T @ np.linalg.solve(J @ J.T + 0.006 * np.eye(6), err_6)
+
+            for k_j, (qi, aid) in enumerate(zip(q_idx, act_ids)):
+                q_cmd = float(d.qpos[qi]) + float(np.clip(dq[k_j], -0.32, 0.32))
+                if k_j == 5:
+                    q_cmd += wrist_roll_offset * 0.10
+                if backlash_active and k_j in (2, 3, 4):
+                    chatter = 0.036 * math.sin(2.0 * math.pi * 14.0 * st["sim_t"] + k_j * 1.3)
+                    q_cmd += chatter
+                d.ctrl[aid] = q_cmd
+
+            for aid, h_val in zip(st["hand_act_ids"], hand_cmd):
+                d.ctrl[aid] = float(h_val)
+
+            # Apply exact Tier-2 gravity & Coriolis compensation g_hat(q) on the 6 compliant arm joints
+            d.qfrc_applied[:] = 0.0
+            d.qfrc_applied[dof_idx] = d.qfrc_bias[dof_idx]
+            if backlash_active:
+                for kj_b in (2, 3, 4):
+                    d.qfrc_applied[dof_idx[kj_b]] += 26.0 * math.sin(2.0 * math.pi * 14.0 * st["sim_t"] + kj_b)
+            mujoco.mj_step(m, d)
+
+        # Read updated 5-finger tactile forces & 4 coupled tendon lengths, glow pads dynamically on contact!
+        touch_after = [round(float(d.sensordata[sid]), 3) for sid in st["touch_sids"]]
+        tendon_after = [round(float(d.sensordata[sid]), 3) for sid in st["tendon_sids"]]
+        for gid, fn_val in zip(st["pad_gids"], touch_after):
+            intensity = min(1.0, fn_val * 0.65)
+            m.geom_rgba[gid] = [0.08 + 0.90 * intensity, 0.85 - 0.15 * intensity, 0.72 - 0.52 * intensity, 0.95]
+
+        pos_err_mm = float(np.linalg.norm(target_xyz - d.site_xpos[st["grasp_site_id"]]) * 1000.0)
+        arm_q_now = np.array([float(d.qpos[qi]) for qi in q_idx], dtype=np.float32)
+        hand_q_now = d.qpos[-24:].astype(np.float32)
+        hand_dq_now = d.qvel[-24:].astype(np.float32)
+        with self._lock:
+            small_rgb = None if self._last_eye_rgb is None else self._last_eye_rgb[::10, ::10].copy()
+
+        infer_ms, vis_gate = self.bio.step_bio_jepa_inference(
+            small_rgb,
+            arm_q_now,
+            hand_q_now,
+            hand_dq_now,
+            np.array(tendon_after, dtype=np.float32),
+            np.array(touch_after, dtype=np.float32),
+            np.concatenate([arm_q_now, hand_cmd[:20]]),
+            occluded=faults["visual_occlusion"],
+            fusion_fix_on=fixes["visual_occlusion"],
+        )
+
+        with self.bio.lock:
+            self.bio.last_finger_forces = touch_after
+            self.bio.last_tendon_lengths = tendon_after
+            self.bio.last_slip_risk = slip_risk
+            self.bio.wave_pos.append(round(float(np.mean(hand_cmd[7:])), 3))
+            self.bio.wave_vel.append(round(float(close_ds), 3))
+            self.bio.wave_jerk.append(round(float(close_d3s) * 0.01, 3))
+            self.bio.wave_tracking_err_mm.append(round(pos_err_mm, 2))
+
+        active_fault_cnt = sum(1 for k, v in faults.items() if v and not fixes.get(k, False))
+        return {
+            "当前阶段": phase_label,
+            "五指触觉合力": f"{sum(touch_after):.2f} N (摩擦 μ={mu_now:.2f})",
+            "末端定位误差": f"{pos_err_mm:.1f} mm",
+            "18M-JEPA小脑": f"{infer_ms:.2f} ms (视觉门控 α={vis_gate:.2f})",
+            "健康诊断": f"⚠ {active_fault_cnt}项未排故障" if active_fault_cnt else "✅ 全链路正常",
+        }
+
+    def _step_exploded_cad(self, st: dict[str, Any]) -> dict[str, str]:
+        m: mujoco.MjModel = st["model"]
+        d: mujoco.MjData = st["data"]
+        st["anim_t"] += 0.04
+
+        with self.bio.lock:
+            if self.bio.cross_star_animating:
+                # Smoothly seat screws one by one in strict 1->5->3->7->2->6->4->8 cross-star order
+                step_f = st["anim_t"] * 1.45
+                idx_done = int(step_f)
+                if idx_done >= 8:
+                    self.bio.cross_star_step = 8
+                    self.bio.cross_star_animating = False
+                    self.bio.explode_ratio = 0.12
+                else:
+                    self.bio.cross_star_step = idx_done
+                    self.bio.explode_ratio = max(0.22, self.bio.explode_ratio)
+            else:
+                st["anim_t"] = max(st["anim_t"], 0.0)
+            ex = self.bio.explode_ratio
+            part_sel = self.bio.active_part_id
+            cs_step = self.bio.cross_star_step
+            cs_anim = self.bio.cross_star_animating
+
+        d.joint("j_housing").qpos = 0.26 * ex
+        d.joint("j_foc_pcb").qpos = 0.18 * ex
+        d.joint("j_stator").qpos = 0.105 * ex
+        d.joint("j_rotor").qpos = 0.042 * ex
+        d.joint("j_rotor_spin").qpos = st["anim_t"] * 1.6
+        d.joint("j_harmonic").qpos = 0.042 * ex
+        d.joint("j_bearing").qpos = 0.115 * ex
+        d.joint("j_flange").qpos = 0.185 * ex
+
+        # 8 M3x12 screws seated according to cross-star progress
+        seated_set = set(CROSS_STAR_ORDER[:cs_step])
+        active_screw_idx = CROSS_STAR_ORDER[cs_step] if (cs_anim and cs_step < 8) else -1
+        for i in range(8):
+            j_sc = d.joint(f"j_screw_{i+1}")
+            head_gid = m.geom(f"g_screw_head_{i+1}").id
+            if cs_anim:
+                if i in seated_set:
+                    j_sc.qpos = 0.185 * ex  # Seated flush against flange!
+                    m.geom_rgba[head_gid] = [0.20, 0.88, 0.62, 1.0]
+                elif i == active_screw_idx:
+                    frac = (st["anim_t"] * 1.45) - cs_step
+                    j_sc.qpos = 0.185 * ex + 0.15 * (1.0 - frac)
+                    m.geom_rgba[head_gid] = [0.98, 0.36, 0.28, 1.0]  # Bright red-gold active torque screw!
+                else:
+                    j_sc.qpos = 0.185 * ex + 0.15
+                    m.geom_rgba[head_gid] = [0.94, 0.78, 0.24, 1.0]
+            else:
+                stagger = 0.29 if i % 2 == 0 else 0.24
+                j_sc.qpos = stagger * ex
+                is_hi = part_sel == "flange_m3_screws"
+                m.geom_rgba[head_gid] = [0.98, 0.84, 0.22, 1.0] if is_hi else [0.76, 0.68, 0.38, 0.85]
+
+        # 3-Phalanx Biomimetic Tendon Finger live flexion + M2x8 shoulder pin explosion
+        d.joint("j_pin_mcp").qpos = 0.095 * ex
+        d.joint("j_pin_pip").qpos = 0.095 * ex
+        d.joint("j_pin_dip").qpos = 0.095 * ex
+        flex_wave = 0.5 + 0.5 * math.sin(st["anim_t"] * 1.35)
+        pip_ang = 0.15 + 0.95 * flex_wave
+        d.joint("j_f_mcp").qpos = 0.10 + 0.65 * flex_wave
+        d.joint("j_f_pip").qpos = pip_ang
+        d.joint("j_f_dip").qpos = pip_ang * self.bio.tendon_coupling
+
+        mujoco.mj_forward(m, d)
+        order_human = " → ".join(f"#{idx+1}" for idx in CROSS_STAR_ORDER[: max(1, cs_step)])
+        return {
+            "爆炸拆解度": f"{int(ex * 100)}%",
+            "法兰螺钉工序": f"对角十字 {cs_step}/8 ({order_human})" if cs_anim else "8×M3×12 (1.45 N·m + Loctite 243)",
+            "仿生指节耦合": f"θ_DIP = {self.bio.tendon_coupling:.2f} · θ_PIP ({math.degrees(pip_ang*self.bio.tendon_coupling):.0f}°/{math.degrees(pip_ang):.0f}°)",
+            "当前检视部件": part_sel,
+        }
+
     def _step_scene(self, st: dict[str, Any], do_push: bool, do_shuffle: bool) -> dict[str, str]:
         m: mujoco.MjModel = st["model"]
         d: mujoco.MjData = st["data"]
         kind = st["kind"]
 
+        if kind == "bio_rover":
+            return self._step_bio_jepa_rover(st, do_push, do_shuffle)
+        if kind == "bio_exploded_cad":
+            return self._step_exploded_cad(st)
         if kind == "unitree":
             cfg = st["cfg"]
             kps, kds = st["kps"], st["kds"]
@@ -1472,6 +2027,7 @@ class Live3DEngine:
                         "last_saved_ep": last_ep,
                         "eye": eye_info,
                         "rua": rua_stat,
+                        "bio": self.bio.get_studio_snapshot(),
                         "stats": stats,
                     }
             except Exception as exc:

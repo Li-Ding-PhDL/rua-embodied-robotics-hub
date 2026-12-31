@@ -21,9 +21,10 @@ ENV/
 .mypy_cache/
 .ruff_cache/
 
-# Runtime logs & temporary spawned desktop 3D viewer scripts
+# Runtime logs, large local checkpoints (>50MB) & temporary spawned desktop 3D viewer scripts
 *.log
 00_统一整合工作台/outputs/_viewers/
+00_统一整合工作台/outputs/bio_jepa_18m_sadl.pt
 
 # OS metadata
 Thumbs.db

@@ -1,19 +1,27 @@
-# 🤖 RUA Embodied Robotics Hub (`rua-embodied-robotics-hub`)
+# 🧬 Bio-JEPA-Rover v1 & RUA Embodied Robotics Hub (`rua-embodied-robotics-hub`)
 
-> **RUA 具身智能大脑 + 第一视角双目 RGB-D 感知 + 七大真 3D 交互机器人 + 22 套开源仓库全满贯整合工作台**  
-> **True-3D Interactive OpenGL Embodied AI Workbench · Lento 5-Primitive RUA Brain · CanonMimic Cross-Embodiment · Multi-Engine GPU Benchmarks (MuJoCo / Genesis / Newton+Warp / Kit-less IsaacLab / SAPIEN 3 / MimicNow)**
+> **自研 57-DOF 仿生轮臂五指灵巧机器人五维正向造机 Studio + 18.05M Bio-JEPA 多模态小脑 + 螺丝级 3D 爆炸装配 + 22 套开源仓库全满贯底座**  
+> **From M3×12 Flange Screw Torque & Dyneema Biomimetic Tendons to STM32G474 25kHz FOC, 18.05M Visuo-Tactile Bio-JEPA+SADL Cerebellum, and Live Fault-Injection Troubleshooting**
 
 [![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![PyTorch 2.11+cu128](https://img.shields.io/badge/PyTorch-2.11.0%2Bcu128-EE4C2C?logo=pytorch&logoColor=white)](https://pytorch.org/)
-[![Engines Ready](https://img.shields.io/badge/Integrated_Repos-22%2F22_Ready-10B981)](#四22-套开源具身智能仓库统一打通矩阵-2222)
-[![Benchmarks](https://img.shields.io/badge/RTX_A6000_48GB-8_Live_Suites_Verified-38BDF8)](#三rtx-a6000-48gb-八大引擎实测吞吐与结果图谱)
-[![Port](https://img.shields.io/badge/Workbench_GUI-127.0.0.1%3A8790-6366F1)](#五3-步快速启动指南-quickstart)
+[![Bio-JEPA](https://img.shields.io/badge/Bio--JEPA_Cerebellum-18.05M_Params_%7C_2.3ms-F59E0B)](#一项目定位与五维正向造机架构)
+[![Integrated Repos](https://img.shields.io/badge/Integrated_Repos-22%2F22_Ready-10B981)](#四22-套开源具身智能仓库统一打通矩阵-2222)
+[![Benchmarks](https://img.shields.io/badge/RTX_A6000_48GB-9_Live_Suites_Verified-38BDF8)](#三rtx-a6000-48gb-九大引擎与自研仿生整机实测)
 
 ![具身智能统一整合工作台 真3D实时交互GUI预览](00_统一整合工作台/outputs/workbench_gui_preview.png)
 
 ---
 
-## 一、 项目定位与核心亮点
+## 一、 项目定位与五维正向造机架构
+
+本项目不仅打通了 22 套主流具身智能开源仓库，更面向**“如何从一颗螺丝的预紧力矩开始正向设计一台仿生具身机器人”**，自研构建了 **`Bio-JEPA-Rover v1`（四轮麦轮全向底盘 + 升降仿生脊柱 + 主动注视双目颈部 + 6 轴柔顺臂 + 24 自由度肌腱耦合五指灵巧手 + 5 指微棱硅胶触觉传感阵列）** 及 **五维正向造机工程 Studio**：
+
+1. **🔩 `01_螺丝与微观装配`**：真 3D 实时轴向爆炸拆解（`0%~100%`）9 层谐波关节模组与三指节仿生手指，支持 3D 动画演示 `8×M3×12 (ISO 4762 12.9级)` 对角十字拧紧工序（`#1→#5→#3→#7→#2→#6→#4→#8`，`0.60→1.45 N·m` + `Loctite 243`）与 `M2×8` 台阶轴肩销钉 + `Dyneema` 肌腱走线规范，配套完整 [08_自研仿生轮臂机器人Bio-JEPA-Rover设计包](08_自研仿生轮臂机器人Bio-JEPA-Rover设计包/README_Bio-JEPA-Rover正向造机全栈工程手册.md)。
+2. **🧬 `02_仿生五指与生物轨迹`**：融合人体神经科学 **6 类姿态协同基元（Eigengrasps）**、远近指节解剖腱膜欠驱动耦合（$\theta_{\text{DIP}} \approx 0.67\,\theta_{\text{PIP}}$）与 **最小急动度五次多项式轨迹** $s(\tau)=10\tau^3-15\tau^4+6\tau^5$，实测对掌真物理抓举魔方 **+12.1 cm**（稳态逆解定位误差 **2.29 mm**）。
+3. **⚡ `03_芯片总线 · 18.05M Bio-JEPA 小脑`**：完整映射 `Tier 1 (25kHz STM32G474+CORDIC FOC)` $\to$ `Tier 2 (1kHz STM32H743+CAN-FD 5Mbps 肌腱阻抗与10ms防滑反射)` $\to$ `Tier 3 (200Hz 18,048,557 参数 Bio-JEPA+SADL 视觉+肌腱+五指触觉潜空间世界模型，单步 ~2.3ms)` $\to$ `Tier 4 (2~5Hz RUA 语义大脑)`。
+4. **👁️ `04_主动双目与腕部手眼视觉`**：头部主动双目 `eye_cam` 与腕部近景 `wrist_cam` 实时米制深度测距，一键导出 `.PLY` 彩色三维点云与 `.NPZ` LeRobot 示教轨迹。
+5. **🛠️ `05_故障注入与闭环排障实验室`**：在 3D 物理引擎中实时注入并闭环根治 **M3 法兰螺钉未对角锁紧背隙抖振、Dyneema 肌腱蠕变死区、指腹油污滑脱（$\mu=0.14$）、抓握视觉自遮挡（Bio-JEPA 自动切至 97.5% 触觉+肌腱权重盲操锁定）** 四大造机典型事故。
 
 本项目旨在让个人研究者与工程师**无需花费数万元提前购置机器人硬件**，即可在单台工作站上搭建一座集 **「多引擎 GPU 物理仿真 + 第一视角双目 RGB-D 测距与点云重建 + RUA（Robot-Use Agent）具身智能体大脑 + 跨本体统一度量衡 + LeRobot 示教采集 + 低成本 Sim-to-Real 真机迁移方案」** 于一体的虚拟机器人实验室。
 
@@ -55,8 +63,9 @@ rua-embodied-robotics-hub/
 │   ├── registry.py                         # 22 套开源仓库动态版本探测、Git 元数据与 GPU/WSL2 遥测注册表
 │   ├── run_all.py                          # CLI 批量实测调度器（支持单模块或全量一键重跑）
 │   └── outputs/                            # 实测产物（8 引擎吞吐对比图、3D 轨迹图、MP4 录像、.npz 示教、.ply 点云）
-├── 06_低成本真机Sim2Real硬件与安全方案/      # ¥2,850 SO-101 + D435i BOM 清单、总线拓扑与三级安全门禁手册
-├── 07_前沿论文与全栈架构图谱/                # 2026 具身智能前沿论文精要（Lento / RUA-R1 / OpenRUA / FlashRUA / CanonMimic）与五环图谱
+├── 06_低成本真机Sim2Real硬件与安全方案/      # ¥2,850 SO-101 + D435i 入门 BOM 清单与三级安全门禁手册
+├── 07_前沿论文与全栈架构图谱/                # 具身智能前沿论文精要（JEPA+SADL / Lento / RUA-R1 / OpenRUA / CanonMimic）
+├── 08_自研仿生轮臂机器人Bio-JEPA-Rover设计包/ # 自研整机编译版 MJCF XML、全套紧固件/芯片 BOM 表 (.csv) 与正向造机全栈工程手册
 ├── launch_workbench.py                     # Windows 零乱码无黑框后台守护启动器（自动拉起引擎并弹出桌面 App 窗口）
 ├── 启动_具身智能统一工作台.bat               # 纯 7-bit ASCII + CRLF 一键双击启动入口（兼容 CP936/UTF-8 任意代码页）
 ├── setup_22_repos.py                       # 一键拉取并装配 01_~05_ 下全部 21+1 套上游开源仓库的自动化脚本
@@ -68,11 +77,13 @@ rua-embodied-robotics-hub/
 
 ---
 
-## 三、 RTX A6000 (48GB) 八大引擎实测吞吐与结果图谱
+## 三、 RTX A6000 (48GB) 九大引擎与自研仿生整机实测
 
-> **实测工作站配置**：AMD Ryzen Threadripper 7970X (32-Core) · 64 GB DDR5 · **NVIDIA RTX A6000 (48 GB VRAM)** · Windows 11 + WSL2 Ubuntu-22.04 · Python `3.12.14` · PyTorch `2.11.0+cu128`
+> **实测工作站配置**：AMD Ryzen Threadripper 7970X (32-Core, 128MB L3) · 64 GB DDR5 · **NVIDIA RTX A6000 (48 GB VRAM)** · Windows 11 + WSL2 Ubuntu-22.04 · Python `3.12.14` · PyTorch `2.11.0+cu128`
 
-![8大具身仿真与碰撞引擎实测吞吐对比](00_统一整合工作台/outputs/benchmark_overview.png)
+![9大具身仿真、自研仿生五指与碰撞引擎实测吞吐对比](00_统一整合工作台/outputs/benchmark_overview.png)
+
+![自研 Bio-JEPA-Rover 五指真物理抓举 + 最小急动度轨迹 + 18.05M SADL 实训 + 排障对比](00_统一整合工作台/outputs/bio_jepa_codesign_3d.png)
 
 | # | 实测模块 (`demo_id`) | 核心技术栈 | 实测关键指标 |
 | :-: | :--- | :--- | :--- |

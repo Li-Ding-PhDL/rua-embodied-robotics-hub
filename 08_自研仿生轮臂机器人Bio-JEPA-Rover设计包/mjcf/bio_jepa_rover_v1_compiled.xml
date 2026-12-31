@@ -1,0 +1,553 @@
+<mujoco model="bio_jepa_rover_v1">
+  <compiler angle="radian"/>
+
+  <option impratio="10" integrator="implicitfast" cone="elliptic"/>
+
+  <size nkey="1"/>
+
+  <visual>
+    <global fovy="44" offwidth="960" offheight="540"/>
+    <quality shadowsize="2048"/>
+    <headlight ambient="0.32 0.35 0.42" diffuse="0.72 0.75 0.82" specular="0.42 0.45 0.52"/>
+  </visual>
+
+  <default>
+    <default class="arm_main">
+      <default class="arm_ur5e">
+        <material shininess="0.25"/>
+        <joint range="-6.28319 6.28319" armature="0.1" axis="0 1 0"/>
+        <site size="0.001 0.005 0.005" group="4" rgba="0.5 0.5 0.5 0.3"/>
+        <general ctrlrange="-6.2831 6.2831" forcerange="-150 150" biastype="affine" gainprm="2000" biasprm="0 -2000 -400"/>
+        <default class="arm_size3">
+          <default class="arm_size3_limited">
+            <joint range="-3.1415 3.1415"/>
+            <general ctrlrange="-3.1415 3.1415"/>
+          </default>
+        </default>
+        <default class="arm_size1">
+          <general forcerange="-28 28" gainprm="500" biasprm="0 -500 -100"/>
+        </default>
+        <default class="arm_visual">
+          <geom type="mesh" contype="0" conaffinity="0" group="2"/>
+        </default>
+        <default class="arm_collision">
+          <geom type="capsule" group="3"/>
+          <default class="arm_eef_collision">
+            <geom type="cylinder"/>
+          </default>
+        </default>
+      </default>
+      <default class="arm_sh_main">
+        <default class="arm_sh_right_hand">
+          <mesh scale="0.001 0.001 0.001"/>
+          <joint armature="0.0002" damping="0.05" frictionloss="0.01" axis="1 0 0"/>
+          <general forcerange="-1 1" input="pos" biastype="affine" biasprm="0 -1"/>
+          <default class="arm_sh_wrist">
+            <joint damping="0.5"/>
+            <default class="arm_sh_wrist_y">
+              <joint range="-0.523599 0.174533" axis="0 1 0"/>
+              <general ctrlrange="-0.523599 0.174533" forcerange="-10 10" gainprm="10" biasprm="0 -10"/>
+            </default>
+            <default class="arm_sh_wrist_x">
+              <joint range="-0.698132 0.488692"/>
+              <general ctrlrange="-0.698132 0.488692" forcerange="-5 5" gainprm="8" biasprm="0 -8"/>
+            </default>
+          </default>
+          <default class="arm_sh_thumb">
+            <default class="arm_sh_thbase">
+              <joint range="-1.0472 1.0472" axis="0 0 -1"/>
+              <general ctrlrange="-1.0472 1.0472" forcerange="-3 3" gainprm="0.4" biasprm="0 -0.4"/>
+            </default>
+            <default class="arm_sh_thproximal">
+              <joint range="0 1.22173"/>
+              <general ctrlrange="0 1.22173" forcerange="-2 2"/>
+            </default>
+            <default class="arm_sh_thhub">
+              <joint range="-0.20944 0.20944"/>
+              <general ctrlrange="-0.20944 0.20944" gainprm="0.5" biasprm="0 -0.5"/>
+            </default>
+            <default class="arm_sh_thmiddle">
+              <joint range="-0.698132 0.698132" axis="0 -1 0"/>
+              <general ctrlrange="-0.698132 0.698132" gainprm="1.5" biasprm="0 -1.5"/>
+            </default>
+            <default class="arm_sh_thdistal">
+              <joint range="-0.261799 1.5708"/>
+              <general ctrlrange="-0.261799 1.5708"/>
+            </default>
+          </default>
+          <default class="arm_sh_metacarpal">
+            <joint range="0 0.785398" axis="0.573576 0 0.819152"/>
+            <general ctrlrange="0 0.785398"/>
+          </default>
+          <default class="arm_sh_knuckle">
+            <joint range="-0.349066 0.349066" axis="0 -1 0"/>
+            <general ctrlrange="-0.349066 0.349066"/>
+          </default>
+          <default class="arm_sh_proximal">
+            <joint range="-0.261799 1.5708"/>
+            <general ctrlrange="-0.261799 1.5708"/>
+          </default>
+          <default class="arm_sh_middle_distal">
+            <joint range="0 1.5708"/>
+            <general ctrlrange="0 3.1415" gainprm="0.5" biasprm="0 -0.5"/>
+          </default>
+          <default class="arm_sh_plastic">
+            <geom solref="0.005" solimp="0.5 0.99 0.0001"/>
+            <default class="arm_sh_plastic_visual">
+              <geom type="mesh" contype="0" conaffinity="0" group="2" material="black"/>
+            </default>
+            <default class="arm_sh_plastic_collision">
+              <geom group="3"/>
+            </default>
+          </default>
+        </default>
+      </default>
+    </default>
+  </default>
+
+  <asset>
+    <texture type="skybox" colorspace="auto" name="sky" builtin="gradient" rgb1="0.07 0.13 0.24" rgb2="0.02 0.04 0.08" width="256" height="1536"/>
+    <texture type="2d" colorspace="auto" name="grid" builtin="checker" rgb1="0.11 0.16 0.25" rgb2="0.15 0.22 0.34" width="512" height="512"/>
+    <material name="floor_mat" texture="grid" texrepeat="10 10" reflectance="0.18"/>
+    <material name="chassis_dark" specular="0.45" shininess="0.35" rgba="0.11 0.15 0.22 1"/>
+    <material name="chassis_cyan" specular="0.6" rgba="0.1 0.68 0.88 1"/>
+    <material name="alu_silver" specular="0.7" shininess="0.6" rgba="0.76 0.8 0.86 1"/>
+    <material name="wood_top" specular="0.25" shininess="0.2" rgba="0.22 0.28 0.38 1"/>
+    <material name="arm_black" class="arm_ur5e" rgba="0.033 0.033 0.033 1"/>
+    <material name="arm_jointgray" class="arm_ur5e" rgba="0.278 0.278 0.278 1"/>
+    <material name="arm_linkgray" class="arm_ur5e" rgba="0.82 0.82 0.82 1"/>
+    <material name="arm_urblue" class="arm_ur5e" rgba="0.49 0.678 0.8 1"/>
+    <material name="arm_sh_black" shininess="0.25" rgba="0.16355 0.16355 0.16355 1"/>
+    <material name="arm_sh_gray" specular="0" shininess="0.25" rgba="0.80848 0.80848 0.80848 1"/>
+    <material name="arm_sh_metallic" specular="0" shininess="0.25" rgba="0.9 0.9 0.9 1"/>
+    <mesh name="arm_base_0" content_type="model/obj" file="base_0.obj"/>
+    <mesh name="arm_base_1" content_type="model/obj" file="base_1.obj"/>
+    <mesh name="arm_shoulder_0" content_type="model/obj" file="shoulder_0.obj"/>
+    <mesh name="arm_shoulder_1" content_type="model/obj" file="shoulder_1.obj"/>
+    <mesh name="arm_shoulder_2" content_type="model/obj" file="shoulder_2.obj"/>
+    <mesh name="arm_upperarm_0" content_type="model/obj" file="upperarm_0.obj"/>
+    <mesh name="arm_upperarm_1" content_type="model/obj" file="upperarm_1.obj"/>
+    <mesh name="arm_upperarm_2" content_type="model/obj" file="upperarm_2.obj"/>
+    <mesh name="arm_upperarm_3" content_type="model/obj" file="upperarm_3.obj"/>
+    <mesh name="arm_forearm_0" content_type="model/obj" file="forearm_0.obj"/>
+    <mesh name="arm_forearm_1" content_type="model/obj" file="forearm_1.obj"/>
+    <mesh name="arm_forearm_2" content_type="model/obj" file="forearm_2.obj"/>
+    <mesh name="arm_forearm_3" content_type="model/obj" file="forearm_3.obj"/>
+    <mesh name="arm_wrist1_0" content_type="model/obj" file="wrist1_0.obj"/>
+    <mesh name="arm_wrist1_1" content_type="model/obj" file="wrist1_1.obj"/>
+    <mesh name="arm_wrist1_2" content_type="model/obj" file="wrist1_2.obj"/>
+    <mesh name="arm_wrist2_0" content_type="model/obj" file="wrist2_0.obj"/>
+    <mesh name="arm_wrist2_1" content_type="model/obj" file="wrist2_1.obj"/>
+    <mesh name="arm_wrist2_2" content_type="model/obj" file="wrist2_2.obj"/>
+    <mesh name="arm_wrist3" content_type="model/obj" file="wrist3.obj"/>
+    <mesh name="arm_sh_forearm_0" class="arm_sh_right_hand" content_type="model/obj" file="forearm_0.obj"/>
+    <mesh name="arm_sh_forearm_1" class="arm_sh_right_hand" content_type="model/obj" file="forearm_1.obj"/>
+    <mesh name="arm_sh_forearm_collision" class="arm_sh_right_hand" content_type="model/obj" file="forearm_collision.obj"/>
+    <mesh name="arm_sh_wrist" class="arm_sh_right_hand" content_type="model/obj" file="wrist.obj"/>
+    <mesh name="arm_sh_palm" class="arm_sh_right_hand" content_type="model/obj" file="palm.obj"/>
+    <mesh name="arm_sh_f_knuckle" class="arm_sh_right_hand" content_type="model/obj" file="f_knuckle.obj"/>
+    <mesh name="arm_sh_f_proximal" class="arm_sh_right_hand" content_type="model/obj" file="f_proximal.obj"/>
+    <mesh name="arm_sh_f_middle" class="arm_sh_right_hand" content_type="model/obj" file="f_middle.obj"/>
+    <mesh name="arm_sh_f_distal_pst" class="arm_sh_right_hand" content_type="model/obj" file="f_distal_pst.obj"/>
+    <mesh name="arm_sh_lf_metacarpal" class="arm_sh_right_hand" content_type="model/obj" file="lf_metacarpal.obj"/>
+    <mesh name="arm_sh_th_proximal" class="arm_sh_right_hand" content_type="model/obj" file="th_proximal.obj"/>
+    <mesh name="arm_sh_th_middle" class="arm_sh_right_hand" content_type="model/obj" file="th_middle.obj"/>
+    <mesh name="arm_sh_th_distal_pst" class="arm_sh_right_hand" content_type="model/obj" file="th_distal_pst.obj"/>
+  </asset>
+
+  <worldbody>
+    <geom name="floor" size="6 6 0.1" type="plane" material="floor_mat"/>
+    <light pos="0.8 -1.4 2.8" dir="-0.150045 0.450135 -0.880264" diffuse="0.92 0.94 1"/>
+    <light pos="1.4 1.5 2.4" dir="-0.450473 -0.450473 -0.77081" diffuse="0.45 0.52 0.65"/>
+    <body name="rover_base" pos="0 0 0.14">
+      <inertial pos="0 0 0.05" mass="26" diaginertia="0.85 1.1 1.45"/>
+      <joint name="rover_x" type="slide" range="-1.5 1.5" damping="80" axis="1 0 0"/>
+      <joint name="rover_y" type="slide" range="-1.5 1.5" damping="80" axis="0 1 0"/>
+      <joint name="rover_yaw" range="-3.14 3.14" damping="40"/>
+      <geom name="chassis_core" size="0.27 0.21 0.075" pos="0 0 0.04" type="box" material="chassis_dark"/>
+      <geom name="chassis_trim_f" size="0.008 0.18 0.025" pos="0.272 0 0.04" type="box" contype="0" conaffinity="0" material="chassis_cyan"/>
+      <geom name="chassis_compute_bay" size="0.14 0.16 0.03" pos="-0.08 0 0.135" type="box" rgba="0.16 0.22 0.32 1"/>
+      <geom name="lidar_base" size="0.038 0.022" pos="0.21 0 0.135" type="cylinder" contype="0" conaffinity="0" material="alu_silver"/>
+      <geom name="lidar_glass" size="0.034 0.018" pos="0.21 0 0.165" type="cylinder" contype="0" conaffinity="0" rgba="0.08 0.78 0.96 0.85"/>
+      <geom name="wheel_fl" size="0.095 0.032" pos="0.19 0.225 -0.04" quat="0.707107 0.707107 0 0" type="cylinder" contype="0" conaffinity="0" rgba="0.18 0.2 0.24 1"/>
+      <geom name="hub_fl" size="0.048 0.004" pos="0.19 0.258 -0.04" quat="0.707107 0.707107 0 0" type="cylinder" contype="0" conaffinity="0" material="chassis_cyan"/>
+      <geom name="wheel_fr" size="0.095 0.032" pos="0.19 -0.225 -0.04" quat="0.707107 0.707107 0 0" type="cylinder" contype="0" conaffinity="0" rgba="0.18 0.2 0.24 1"/>
+      <geom name="hub_fr" size="0.048 0.004" pos="0.19 -0.258 -0.04" quat="0.707107 0.707107 0 0" type="cylinder" contype="0" conaffinity="0" material="chassis_cyan"/>
+      <geom name="wheel_rl" size="0.095 0.032" pos="-0.19 0.225 -0.04" quat="0.707107 0.707107 0 0" type="cylinder" contype="0" conaffinity="0" rgba="0.18 0.2 0.24 1"/>
+      <geom name="hub_rl" size="0.048 0.004" pos="-0.19 0.258 -0.04" quat="0.707107 0.707107 0 0" type="cylinder" contype="0" conaffinity="0" material="chassis_cyan"/>
+      <geom name="wheel_rr" size="0.095 0.032" pos="-0.19 -0.225 -0.04" quat="0.707107 0.707107 0 0" type="cylinder" contype="0" conaffinity="0" rgba="0.18 0.2 0.24 1"/>
+      <geom name="hub_rr" size="0.048 0.004" pos="-0.19 -0.258 -0.04" quat="0.707107 0.707107 0 0" type="cylinder" contype="0" conaffinity="0" material="chassis_cyan"/>
+      <geom name="spine_outer" size="0.068 0.16" pos="0.02 0 0.27" type="cylinder" material="chassis_dark"/>
+      <body name="spine_torso" pos="0.02 0 0.4">
+        <inertial pos="0 0 0.12" mass="6.5" diaginertia="0.12 0.12 0.08"/>
+        <joint name="spine_lift" type="slide" range="-0.06 0.24" damping="120"/>
+        <geom name="spine_inner" size="0.052 0.15" pos="0 0 0.04" type="cylinder" contype="0" conaffinity="0" material="alu_silver"/>
+        <geom name="torso_chest" size="0.1 0.13 0.085" pos="0.03 0 0.18" type="box" material="chassis_dark"/>
+        <geom name="torso_badge" size="0.004 0.085 0.026" pos="0.132 0 0.19" type="box" contype="0" conaffinity="0" material="chassis_cyan"/>
+        <geom name="arm_pedestal" size="0.065 0.015" pos="0.06 -0.09 0.275" type="cylinder" contype="0" conaffinity="0" material="alu_silver"/>
+        <site name="arm_mount_site" pos="0.06 -0.09 0.29" quat="2.67949e-08 0 0 1"/>
+        <body name="neck_pan_link" pos="0.03 0.04 0.28">
+          <inertial pos="0 0 0.05" mass="0.45" diaginertia="0.001 0.001 0.001"/>
+          <joint name="head_pan" range="-1.4 1.4" damping="1.5"/>
+          <geom name="neck_stem" size="0.024 0.06" pos="0 0 0.06" type="cylinder" contype="0" conaffinity="0" material="alu_silver"/>
+          <body name="stereo_head" pos="0.02 0 0.13">
+            <inertial pos="0.03 0 0" mass="0.55" diaginertia="0.0015 0.0012 0.0015"/>
+            <joint name="head_tilt" range="-0.35 1.05" damping="1.5" axis="0 1 0"/>
+            <geom name="head_visor" size="0.042 0.095 0.036" pos="0.03 0 0" type="box" contype="0" conaffinity="0" material="chassis_dark"/>
+            <geom name="eye_lens_l" size="0.018 0.006" pos="0.073 0.048 0" quat="0.707107 0 0.707107 0" type="cylinder" contype="0" conaffinity="0" material="chassis_cyan"/>
+            <geom name="eye_lens_r" size="0.018 0.006" pos="0.073 -0.048 0" quat="0.707107 0 0.707107 0" type="cylinder" contype="0" conaffinity="0" material="chassis_cyan"/>
+            <camera name="eye_cam" quat="-0.5 -0.5 0.5 0.5" pos="0.078 0 0" fovy="52"/>
+          </body>
+        </body>
+        <frame pos="0.06 -0.09 0.29" quat="2.67949e-08 0 0 1">
+          <body name="arm_base" childclass="arm_ur5e" quat="0 0 0 -1">
+            <inertial pos="0 0 0" mass="4" diaginertia="0.00443333 0.00443333 0.0072"/>
+            <geom class="arm_visual" pos="-4.23516e-21 2.2764e-21 -5.82867e-16" quat="1 0 0 0" material="arm_black" mesh="arm_base_0"/>
+            <geom class="arm_visual" pos="-1.32349e-21 -4.44692e-21 -2.77556e-16" quat="1 0 0 0" material="arm_jointgray" mesh="arm_base_1"/>
+            <body name="arm_shoulder_link" pos="0 0 0.163">
+              <inertial pos="0 0 0" mass="3.7" diaginertia="0.0102675 0.0102675 0.00666"/>
+              <joint name="arm_shoulder_pan_joint" class="arm_size3" axis="0 0 1"/>
+              <geom class="arm_visual" pos="-9.75782e-19 5.20417e-17 -2.98372e-16" quat="1 0 0 0" material="arm_urblue" mesh="arm_shoulder_0"/>
+              <geom class="arm_visual" quat="1 0 0 0" material="arm_black" mesh="arm_shoulder_1"/>
+              <geom class="arm_visual" quat="1 0 0 0" material="arm_jointgray" mesh="arm_shoulder_2"/>
+              <geom class="arm_collision" size="0.06 0.06" pos="0 0 -0.04"/>
+              <body name="arm_upper_arm_link" pos="0 0.138 0" quat="0.707107 0 0.707107 0">
+                <inertial pos="0 0 0.2125" mass="8.393" diaginertia="0.133886 0.133886 0.0151074"/>
+                <joint name="arm_shoulder_lift_joint" class="arm_size3"/>
+                <geom class="arm_visual" material="arm_linkgray" mesh="arm_upperarm_0"/>
+                <geom class="arm_visual" material="arm_black" mesh="arm_upperarm_1"/>
+                <geom class="arm_visual" pos="-3.89635e-20 6.245e-17 -6.66134e-16" quat="1 0 0 0" material="arm_jointgray" mesh="arm_upperarm_2"/>
+                <geom class="arm_visual" pos="3.04932e-20 -9.71445e-17 -4.71845e-16" quat="1 0 0 0" material="arm_urblue" mesh="arm_upperarm_3"/>
+                <geom class="arm_collision" size="0.06 0.06" pos="0 -0.04 0" quat="0.707107 0.707107 0 0"/>
+                <geom class="arm_collision" size="0.05 0.2" pos="0 0 0.2"/>
+                <body name="arm_forearm_link" pos="0 -0.131 0.425">
+                  <inertial pos="0 0 0.196" mass="2.275" diaginertia="0.0311796 0.0311796 0.004095"/>
+                  <joint name="arm_elbow_joint" class="arm_size3_limited"/>
+                  <geom class="arm_visual" pos="1.09166e-17 1.04083e-16 -1.05471e-15" quat="1 0 0 0" material="arm_urblue" mesh="arm_forearm_0"/>
+                  <geom class="arm_visual" pos="6.09864e-20 9.75782e-19 -4.44089e-16" quat="1 0 0 0" material="arm_linkgray" mesh="arm_forearm_1"/>
+                  <geom class="arm_visual" material="arm_black" mesh="arm_forearm_2"/>
+                  <geom class="arm_visual" pos="-8.04681e-21 -3.1225e-17 -4.44089e-16" quat="1 0 0 0" material="arm_jointgray" mesh="arm_forearm_3"/>
+                  <geom class="arm_collision" size="0.055 0.06" pos="0 0.08 0" quat="0.707107 0.707107 0 0"/>
+                  <geom class="arm_collision" size="0.038 0.19" pos="0 0 0.2"/>
+                  <body name="arm_wrist_1_link" pos="0 0 0.392" quat="0.707107 0 0.707107 0">
+                    <inertial pos="0 0.127 0" mass="1.219" diaginertia="0.0025599 0.0025599 0.0021942"/>
+                    <joint name="arm_wrist_1_joint" class="arm_size1"/>
+                    <geom class="arm_visual" pos="2.06676e-19 -1.11022e-15 -4.3715e-16" quat="1 0 0 0" material="arm_black" mesh="arm_wrist1_0"/>
+                    <geom class="arm_visual" pos="1.6263e-19 -5.82867e-16 1.73472e-16" quat="1 0 0 0" material="arm_urblue" mesh="arm_wrist1_1"/>
+                    <geom class="arm_visual" pos="1.2282e-20 -6.52256e-16 -7.11237e-17" quat="1 0 0 0" material="arm_jointgray" mesh="arm_wrist1_2"/>
+                    <geom class="arm_collision" size="0.04 0.07" pos="0 0.05 0" quat="0.707107 0.707107 0 0"/>
+                    <body name="arm_wrist_2_link" pos="0 0.127 0">
+                      <inertial pos="0 0 0.1" mass="1.219" diaginertia="0.0025599 0.0025599 0.0021942"/>
+                      <joint name="arm_wrist_2_joint" class="arm_size1" axis="0 0 1"/>
+                      <geom class="arm_visual" pos="1.35525e-20 -1.73472e-16 -3.46945e-16" quat="1 0 0 0" material="arm_black" mesh="arm_wrist2_0"/>
+                      <geom class="arm_visual" pos="-8.13152e-20 1.04083e-16 -2.77556e-16" quat="1 0 0 0" material="arm_urblue" mesh="arm_wrist2_1"/>
+                      <geom class="arm_visual" pos="5.8026e-18 -1.2837e-16 -7.77156e-16" quat="1 0 0 0" material="arm_jointgray" mesh="arm_wrist2_2"/>
+                      <geom class="arm_collision" size="0.04 0.06" pos="0 0 0.04"/>
+                      <geom class="arm_collision" size="0.04 0.04" pos="0 0.02 0.1" quat="0.707107 0.707107 0 0"/>
+                      <body name="arm_wrist_3_link" pos="0 0 0.1">
+                        <inertial pos="0 0.0771683 0" quat="0.707107 0 0 0.707107" mass="0.1889" diaginertia="0.000132134 9.90863e-05 9.90863e-05"/>
+                        <joint name="arm_wrist_3_joint" class="arm_size1"/>
+                        <geom class="arm_visual" quat="1 0 0 0" material="arm_linkgray" mesh="arm_wrist3"/>
+                        <geom class="arm_eef_collision" size="0.04 0.02" pos="0 0.08 0" quat="0.707107 0.707107 0 0"/>
+                        <site name="arm_attachment_site" pos="0 0.1 0" quat="-0.707107 0.707107 0 0"/>
+                        <frame pos="0 0.1 0" quat="-0.707107 0.707107 0 0">
+                          <body name="arm_sh_rh_forearm" childclass="arm_sh_right_hand">
+                            <inertial pos="0 0 0.09" mass="0.35" diaginertia="0.0008 0.0008 0.0005"/>
+                            <geom name="arm_sh_bio_wrist_flange" size="0.038 0.01" pos="0 0 0.012" type="cylinder" contype="0" conaffinity="0" rgba="0.16 0.22 0.32 1"/>
+                            <geom name="arm_sh_wrist_m3_screw_1" size="0.0028 0.0025" pos="0.03 0 0.021" type="cylinder" contype="0" conaffinity="0" rgba="0.92 0.76 0.22 1"/>
+                            <geom name="arm_sh_wrist_m3_screw_2" size="0.0028 0.0025" pos="0.0212132 0.0212132 0.021" type="cylinder" contype="0" conaffinity="0" rgba="0.92 0.76 0.22 1"/>
+                            <geom name="arm_sh_wrist_m3_screw_3" size="0.0028 0.0025" pos="0 0.03 0.021" type="cylinder" contype="0" conaffinity="0" rgba="0.92 0.76 0.22 1"/>
+                            <geom name="arm_sh_wrist_m3_screw_4" size="0.0028 0.0025" pos="-0.0212132 0.0212132 0.021" type="cylinder" contype="0" conaffinity="0" rgba="0.92 0.76 0.22 1"/>
+                            <geom name="arm_sh_wrist_m3_screw_5" size="0.0028 0.0025" pos="-0.03 0 0.021" type="cylinder" contype="0" conaffinity="0" rgba="0.92 0.76 0.22 1"/>
+                            <geom name="arm_sh_wrist_m3_screw_6" size="0.0028 0.0025" pos="-0.0212132 -0.0212132 0.021" type="cylinder" contype="0" conaffinity="0" rgba="0.92 0.76 0.22 1"/>
+                            <geom name="arm_sh_wrist_m3_screw_7" size="0.0028 0.0025" pos="0 -0.03 0.021" type="cylinder" contype="0" conaffinity="0" rgba="0.92 0.76 0.22 1"/>
+                            <geom name="arm_sh_wrist_m3_screw_8" size="0.0028 0.0025" pos="0.0212132 -0.0212132 0.021" type="cylinder" contype="0" conaffinity="0" rgba="0.92 0.76 0.22 1"/>
+                            <geom name="arm_sh_wrist_cam_housing" size="0.016 0.009 0.008" pos="0 -0.044 0.022" type="box" contype="0" conaffinity="0" rgba="0.09 0.12 0.18 1"/>
+                            <camera name="arm_sh_wrist_cam" quat="0.842674 0.538424 0 0" pos="0 -0.052 0.026" fovy="58"/>
+                            <body name="arm_sh_rh_wrist" pos="0 0 0.028" quat="0.707107 0 0 0.707107">
+                              <inertial pos="0 0 0.029" quat="0.5 0.5 0.5 0.5" mass="0.1" diaginertia="6.4e-05 4.38e-05 3.5e-05"/>
+                              <joint name="arm_sh_rh_WRJ2" class="arm_sh_wrist_y"/>
+                              <geom class="arm_sh_plastic_visual" quat="1 0 0 0" material="arm_sh_metallic" mesh="arm_sh_wrist"/>
+                              <geom class="arm_sh_plastic_collision" size="0.0135 0.015" quat="0.499998 0.5 0.5 -0.500002" type="cylinder"/>
+                              <geom class="arm_sh_plastic_collision" size="0.011 0.005" pos="-0.026 0 0.034" quat="0.707107 0 0.707107 0" type="cylinder"/>
+                              <geom class="arm_sh_plastic_collision" size="0.011 0.005" pos="0.031 0 0.034" quat="0.707107 0 0.707107 0" type="cylinder"/>
+                              <geom class="arm_sh_plastic_collision" size="0.0135 0.009 0.005" pos="-0.021 0 0.011" quat="0.923879 0 0.382684 0" type="box"/>
+                              <geom class="arm_sh_plastic_collision" size="0.0135 0.009 0.005" pos="0.026 0 0.01" quat="0.923879 0 -0.382684 0" type="box"/>
+                              <body name="arm_sh_rh_palm" pos="0 0 0.034">
+                                <inertial pos="0 0 0.035" quat="0.707107 0 0 0.707107" mass="0.3" diaginertia="0.0005287 0.0003581 0.000191"/>
+                                <joint name="arm_sh_rh_WRJ1" class="arm_sh_wrist_x"/>
+                                <geom class="arm_sh_plastic_visual" quat="1 0 0 0" material="arm_sh_black" mesh="arm_sh_palm"/>
+                                <geom class="arm_sh_plastic_collision" size="0.031 0.0035 0.049" pos="0.011 0.0085 0.038" type="box"/>
+                                <geom class="arm_sh_plastic_collision" size="0.018 0.0085 0.049" pos="-0.002 -0.0035 0.038" type="box"/>
+                                <geom class="arm_sh_plastic_collision" size="0.013 0.0085 0.005" pos="0.029 -0.0035 0.082" type="box"/>
+                                <geom class="arm_sh_plastic_collision" size="0.013 0.007 0.009" pos="0.0265 -0.001 0.07" quat="0.987241 0.0990545 0.0124467 0.124052" type="box"/>
+                                <geom class="arm_sh_plastic_collision" size="0.0105 0.0135 0.012" pos="0.0315 -0.0085 0.001" type="box"/>
+                                <geom class="arm_sh_plastic_collision" size="0.011 0.0025 0.015" pos="0.0125 -0.015 0.004" quat="0.971338 0 0 -0.237703" type="box"/>
+                                <geom class="arm_sh_plastic_collision" size="0.009 0.012 0.002" pos="0.011 0 0.089" type="box"/>
+                                <geom class="arm_sh_plastic_collision" size="0.01 0.012 0.02" pos="-0.03 0 0.009" type="box"/>
+                                <site name="arm_sh_grasp_site" pos="0 -0.035 0.09" group="4"/>
+                                <body name="arm_sh_rh_ffknuckle" pos="0.033 0 0.095">
+                                  <inertial pos="0 0 0" quat="0.5 0.5 -0.5 0.5" mass="0.008" diaginertia="3.2e-07 2.6e-07 2.6e-07"/>
+                                  <joint name="arm_sh_rh_FFJ4" class="arm_sh_knuckle"/>
+                                  <geom class="arm_sh_plastic_visual" pos="0 0 0.0005" material="arm_sh_metallic" mesh="arm_sh_f_knuckle"/>
+                                  <geom class="arm_sh_plastic_collision" size="0.009 0.009" quat="0.707107 0 0.707107 0" type="cylinder"/>
+                                  <body name="arm_sh_rh_ffproximal">
+                                    <inertial pos="0 0 0.0225" quat="0.707107 0 0 0.707107" mass="0.03" diaginertia="1e-05 9.8e-06 1.8e-06"/>
+                                    <joint name="arm_sh_rh_FFJ3" class="arm_sh_proximal"/>
+                                    <geom class="arm_sh_plastic_visual" quat="1 0 0 0" material="arm_sh_black" mesh="arm_sh_f_proximal"/>
+                                    <geom class="arm_sh_plastic_collision" size="0.009 0.02" pos="0 0 0.025" type="capsule"/>
+                                    <body name="arm_sh_rh_ffmiddle" pos="0 0 0.045">
+                                      <inertial pos="0 0 0.0125" quat="0.707107 0 0 0.707107" mass="0.017" diaginertia="2.7e-06 2.6e-06 8.7e-07"/>
+                                      <joint name="arm_sh_rh_FFJ2" class="arm_sh_middle_distal"/>
+                                      <geom class="arm_sh_plastic_visual" quat="1 0 0 0" material="arm_sh_black" mesh="arm_sh_f_middle"/>
+                                      <geom class="arm_sh_plastic_collision" size="0.009 0.0125" pos="0 0 0.0125" type="capsule"/>
+                                      <body name="arm_sh_rh_ffdistal" pos="0 0 0.025">
+                                        <inertial pos="0 0 0.0130769" quat="0.707107 0 0 0.707107" mass="0.013" diaginertia="1.28092e-06 1.12092e-06 5.3e-07"/>
+                                        <joint name="arm_sh_rh_FFJ1" class="arm_sh_middle_distal"/>
+                                        <geom class="arm_sh_plastic_visual" quat="1 0 0 0" material="arm_sh_black" mesh="arm_sh_f_distal_pst"/>
+                                        <geom class="arm_sh_plastic_collision" quat="1 0 0 0" type="mesh" mesh="arm_sh_f_distal_pst"/>
+                                        <geom name="arm_sh_pad_index" size="0.0075 0.004 0.009" pos="0 -0.006 0.019" type="ellipsoid" condim="4" friction="1.35 0.025 0.006" solref="0.004" solimp="0.9 0.99 0.0005" rgba="0.08 0.85 0.72 0.92"/>
+                                        <site name="arm_sh_touch_site_index" size="0.0084 0.005 0.01008" pos="0 -0.006 0.019" type="ellipsoid" rgba="0.2 0.95 0.8 0.18"/>
+                                      </body>
+                                    </body>
+                                  </body>
+                                </body>
+                                <body name="arm_sh_rh_mfknuckle" pos="0.011 0 0.099">
+                                  <inertial pos="0 0 0" quat="0.5 0.5 -0.5 0.5" mass="0.008" diaginertia="3.2e-07 2.6e-07 2.6e-07"/>
+                                  <joint name="arm_sh_rh_MFJ4" class="arm_sh_knuckle"/>
+                                  <geom class="arm_sh_plastic_visual" pos="0 0 0.0005" material="arm_sh_metallic" mesh="arm_sh_f_knuckle"/>
+                                  <geom class="arm_sh_plastic_collision" size="0.009 0.009" quat="0.707107 0 0.707107 0" type="cylinder"/>
+                                  <body name="arm_sh_rh_mfproximal">
+                                    <inertial pos="0 0 0.0225" quat="0.707107 0 0 0.707107" mass="0.03" diaginertia="1e-05 9.8e-06 1.8e-06"/>
+                                    <joint name="arm_sh_rh_MFJ3" class="arm_sh_proximal"/>
+                                    <geom class="arm_sh_plastic_visual" quat="1 0 0 0" material="arm_sh_black" mesh="arm_sh_f_proximal"/>
+                                    <geom class="arm_sh_plastic_collision" size="0.009 0.02" pos="0 0 0.025" type="capsule"/>
+                                    <body name="arm_sh_rh_mfmiddle" pos="0 0 0.045">
+                                      <inertial pos="0 0 0.0125" quat="0.707107 0 0 0.707107" mass="0.017" diaginertia="2.7e-06 2.6e-06 8.7e-07"/>
+                                      <joint name="arm_sh_rh_MFJ2" class="arm_sh_middle_distal"/>
+                                      <geom class="arm_sh_plastic_visual" quat="1 0 0 0" material="arm_sh_black" mesh="arm_sh_f_middle"/>
+                                      <geom class="arm_sh_plastic_collision" size="0.009 0.0125" pos="0 0 0.0125" type="capsule"/>
+                                      <body name="arm_sh_rh_mfdistal" pos="0 0 0.025">
+                                        <inertial pos="0 0 0.0130769" quat="0.707107 0 0 0.707107" mass="0.013" diaginertia="1.28092e-06 1.12092e-06 5.3e-07"/>
+                                        <joint name="arm_sh_rh_MFJ1" class="arm_sh_middle_distal"/>
+                                        <geom class="arm_sh_plastic_visual" quat="1 0 0 0" material="arm_sh_black" mesh="arm_sh_f_distal_pst"/>
+                                        <geom class="arm_sh_plastic_collision" quat="1 0 0 0" type="mesh" mesh="arm_sh_f_distal_pst"/>
+                                        <geom name="arm_sh_pad_middle" size="0.0075 0.004 0.009" pos="0 -0.006 0.019" type="ellipsoid" condim="4" friction="1.35 0.025 0.006" solref="0.004" solimp="0.9 0.99 0.0005" rgba="0.08 0.85 0.72 0.92"/>
+                                        <site name="arm_sh_touch_site_middle" size="0.0084 0.005 0.01008" pos="0 -0.006 0.019" type="ellipsoid" rgba="0.2 0.95 0.8 0.18"/>
+                                      </body>
+                                    </body>
+                                  </body>
+                                </body>
+                                <body name="arm_sh_rh_rfknuckle" pos="-0.011 0 0.095">
+                                  <inertial pos="0 0 0" quat="0.5 0.5 -0.5 0.5" mass="0.008" diaginertia="3.2e-07 2.6e-07 2.6e-07"/>
+                                  <joint name="arm_sh_rh_RFJ4" class="arm_sh_knuckle" axis="0 1 0"/>
+                                  <geom class="arm_sh_plastic_visual" pos="0 0 0.0005" material="arm_sh_metallic" mesh="arm_sh_f_knuckle"/>
+                                  <geom class="arm_sh_plastic_collision" size="0.009 0.009" quat="0.707107 0 0.707107 0" type="cylinder"/>
+                                  <body name="arm_sh_rh_rfproximal">
+                                    <inertial pos="0 0 0.0225" quat="0.707107 0 0 0.707107" mass="0.03" diaginertia="1e-05 9.8e-06 1.8e-06"/>
+                                    <joint name="arm_sh_rh_RFJ3" class="arm_sh_proximal"/>
+                                    <geom class="arm_sh_plastic_visual" quat="1 0 0 0" material="arm_sh_black" mesh="arm_sh_f_proximal"/>
+                                    <geom class="arm_sh_plastic_collision" size="0.009 0.02" pos="0 0 0.025" type="capsule"/>
+                                    <body name="arm_sh_rh_rfmiddle" pos="0 0 0.045">
+                                      <inertial pos="0 0 0.0125" quat="0.707107 0 0 0.707107" mass="0.017" diaginertia="2.7e-06 2.6e-06 8.7e-07"/>
+                                      <joint name="arm_sh_rh_RFJ2" class="arm_sh_middle_distal"/>
+                                      <geom class="arm_sh_plastic_visual" quat="1 0 0 0" material="arm_sh_black" mesh="arm_sh_f_middle"/>
+                                      <geom class="arm_sh_plastic_collision" size="0.009 0.0125" pos="0 0 0.0125" type="capsule"/>
+                                      <body name="arm_sh_rh_rfdistal" pos="0 0 0.025">
+                                        <inertial pos="0 0 0.0130769" quat="0.707107 0 0 0.707107" mass="0.013" diaginertia="1.28092e-06 1.12092e-06 5.3e-07"/>
+                                        <joint name="arm_sh_rh_RFJ1" class="arm_sh_middle_distal"/>
+                                        <geom class="arm_sh_plastic_visual" quat="1 0 0 0" material="arm_sh_black" mesh="arm_sh_f_distal_pst"/>
+                                        <geom class="arm_sh_plastic_collision" quat="1 0 0 0" type="mesh" mesh="arm_sh_f_distal_pst"/>
+                                        <geom name="arm_sh_pad_ring" size="0.0075 0.004 0.009" pos="0 -0.006 0.019" type="ellipsoid" condim="4" friction="1.35 0.025 0.006" solref="0.004" solimp="0.9 0.99 0.0005" rgba="0.08 0.85 0.72 0.92"/>
+                                        <site name="arm_sh_touch_site_ring" size="0.0084 0.005 0.01008" pos="0 -0.006 0.019" type="ellipsoid" rgba="0.2 0.95 0.8 0.18"/>
+                                      </body>
+                                    </body>
+                                  </body>
+                                </body>
+                                <body name="arm_sh_rh_lfmetacarpal" pos="-0.033 0 0.02071">
+                                  <inertial pos="0 0 0.04" quat="0.707107 0 0 0.707107" mass="0.03" diaginertia="1.638e-05 1.45e-05 4.272e-06"/>
+                                  <joint name="arm_sh_rh_LFJ5" class="arm_sh_metacarpal" axis="0.573576 0 0.819152"/>
+                                  <geom class="arm_sh_plastic_visual" quat="1 0 0 0" material="arm_sh_black" mesh="arm_sh_lf_metacarpal"/>
+                                  <geom class="arm_sh_plastic_collision" size="0.011 0.012 0.025" pos="0.002 0 0.033" type="box"/>
+                                  <body name="arm_sh_rh_lfknuckle" pos="0 0 0.06579">
+                                    <inertial pos="0 0 0" quat="0.5 0.5 -0.5 0.5" mass="0.008" diaginertia="3.2e-07 2.6e-07 2.6e-07"/>
+                                    <joint name="arm_sh_rh_LFJ4" class="arm_sh_knuckle" axis="0 1 0"/>
+                                    <geom class="arm_sh_plastic_visual" pos="0 0 0.0005" material="arm_sh_metallic" mesh="arm_sh_f_knuckle"/>
+                                    <geom class="arm_sh_plastic_collision" size="0.009 0.009" quat="0.707107 0 0.707107 0" type="cylinder"/>
+                                    <body name="arm_sh_rh_lfproximal">
+                                      <inertial pos="0 0 0.0225" quat="0.707107 0 0 0.707107" mass="0.03" diaginertia="1e-05 9.8e-06 1.8e-06"/>
+                                      <joint name="arm_sh_rh_LFJ3" class="arm_sh_proximal"/>
+                                      <geom class="arm_sh_plastic_visual" quat="1 0 0 0" material="arm_sh_black" mesh="arm_sh_f_proximal"/>
+                                      <geom class="arm_sh_plastic_collision" size="0.009 0.02" pos="0 0 0.025" type="capsule"/>
+                                      <body name="arm_sh_rh_lfmiddle" pos="0 0 0.045">
+                                        <inertial pos="0 0 0.0125" quat="0.707107 0 0 0.707107" mass="0.017" diaginertia="2.7e-06 2.6e-06 8.7e-07"/>
+                                        <joint name="arm_sh_rh_LFJ2" class="arm_sh_middle_distal"/>
+                                        <geom class="arm_sh_plastic_visual" quat="1 0 0 0" material="arm_sh_black" mesh="arm_sh_f_middle"/>
+                                        <geom class="arm_sh_plastic_collision" size="0.009 0.0125" pos="0 0 0.0125" type="capsule"/>
+                                        <body name="arm_sh_rh_lfdistal" pos="0 0 0.025">
+                                          <inertial pos="0 0 0.0130769" quat="0.707107 0 0 0.707107" mass="0.013" diaginertia="1.28092e-06 1.12092e-06 5.3e-07"/>
+                                          <joint name="arm_sh_rh_LFJ1" class="arm_sh_middle_distal"/>
+                                          <geom class="arm_sh_plastic_visual" quat="1 0 0 0" material="arm_sh_black" mesh="arm_sh_f_distal_pst"/>
+                                          <geom class="arm_sh_plastic_collision" quat="1 0 0 0" type="mesh" mesh="arm_sh_f_distal_pst"/>
+                                          <geom name="arm_sh_pad_little" size="0.007 0.0038 0.0085" pos="0 -0.006 0.018" type="ellipsoid" condim="4" friction="1.35 0.025 0.006" solref="0.004" solimp="0.9 0.99 0.0005" rgba="0.08 0.85 0.72 0.92"/>
+                                          <site name="arm_sh_touch_site_little" size="0.00784 0.00475 0.00952" pos="0 -0.006 0.018" type="ellipsoid" rgba="0.2 0.95 0.8 0.18"/>
+                                        </body>
+                                      </body>
+                                    </body>
+                                  </body>
+                                </body>
+                                <body name="arm_sh_rh_thbase" pos="0.034 -0.00858 0.029" quat="0.92388 0 0.382683 0">
+                                  <inertial pos="0 0 0" mass="0.01" diaginertia="1.6e-07 1.6e-07 1.6e-07"/>
+                                  <joint name="arm_sh_rh_THJ5" class="arm_sh_thbase"/>
+                                  <geom class="arm_sh_plastic_collision" size="0.013"/>
+                                  <body name="arm_sh_rh_thproximal">
+                                    <inertial pos="0 0 0.019" mass="0.04" diaginertia="1.36e-05 1.36e-05 3.13e-06"/>
+                                    <joint name="arm_sh_rh_THJ4" class="arm_sh_thproximal"/>
+                                    <geom class="arm_sh_plastic_visual" material="arm_sh_black" mesh="arm_sh_th_proximal"/>
+                                    <geom class="arm_sh_plastic_collision" size="0.0105 0.009" pos="0 0 0.02" type="capsule"/>
+                                    <body name="arm_sh_rh_thhub" pos="0 0 0.038">
+                                      <inertial pos="0 0 0" mass="0.005" diaginertia="1e-06 1e-06 3e-07"/>
+                                      <joint name="arm_sh_rh_THJ3" class="arm_sh_thhub"/>
+                                      <geom class="arm_sh_plastic_collision" size="0.011"/>
+                                      <body name="arm_sh_rh_thmiddle">
+                                        <inertial pos="0 0 0.016" mass="0.02" diaginertia="5.1e-06 5.1e-06 1.21e-06"/>
+                                        <joint name="arm_sh_rh_THJ2" class="arm_sh_thmiddle"/>
+                                        <geom class="arm_sh_plastic_visual" material="arm_sh_black" mesh="arm_sh_th_middle"/>
+                                        <geom class="arm_sh_plastic_collision" size="0.009 0.009" pos="0 0 0.012" type="capsule"/>
+                                        <geom class="arm_sh_plastic_collision" size="0.01" pos="0 0 0.03"/>
+                                        <body name="arm_sh_rh_thdistal" pos="0 0 0.032" quat="0.707107 0 0 -0.707107">
+                                          <inertial pos="0 0 0.0145588" quat="0.707107 0 0 0.707107" mass="0.017" diaginertia="2.37794e-06 2.27794e-06 1e-06"/>
+                                          <joint name="arm_sh_rh_THJ1" class="arm_sh_thdistal"/>
+                                          <geom class="arm_sh_plastic_visual" quat="1 0 0 0" material="arm_sh_black" mesh="arm_sh_th_distal_pst"/>
+                                          <geom class="arm_sh_plastic_collision" quat="1 0 0 0" type="mesh" mesh="arm_sh_th_distal_pst"/>
+                                          <geom name="arm_sh_pad_thumb" size="0.0085 0.0045 0.01" pos="0 -0.007 0.02" type="ellipsoid" condim="4" friction="1.35 0.025 0.006" solref="0.004" solimp="0.9 0.99 0.0005" rgba="0.08 0.85 0.72 0.92"/>
+                                          <site name="arm_sh_touch_site_thumb" size="0.00952 0.005625 0.0112" pos="0 -0.007 0.02" type="ellipsoid" rgba="0.2 0.95 0.8 0.18"/>
+                                        </body>
+                                      </body>
+                                    </body>
+                                  </body>
+                                </body>
+                              </body>
+                            </body>
+                          </body>
+                        </frame>
+                      </body>
+                    </body>
+                  </body>
+                </body>
+              </body>
+            </body>
+          </body>
+        </frame>
+      </body>
+    </body>
+    <body name="workbench" pos="0.74 0 0">
+      <geom name="table_top" size="0.32 0.48 0.022" pos="0 0 0.62" type="box" friction="0.9 0.02 0.005" material="wood_top"/>
+      <geom name="table_leg1" size="0.022 0.3" pos="-0.27 -0.42 0.3" type="cylinder" material="chassis_dark"/>
+      <geom name="table_leg2" size="0.022 0.3" pos="0.27 -0.42 0.3" type="cylinder" material="chassis_dark"/>
+      <geom name="table_leg3" size="0.022 0.3" pos="-0.27 0.42 0.3" type="cylinder" material="chassis_dark"/>
+      <geom name="table_leg4" size="0.022 0.3" pos="0.27 0.42 0.3" type="cylinder" material="chassis_dark"/>
+      <geom name="socket_ring_1" size="0.036 0.007 0.02" pos="-0.13 -0.186 0.662" type="box" rgba="0.2 0.78 0.56 1"/>
+      <geom name="socket_ring_2" size="0.036 0.007 0.02" pos="-0.13 -0.254 0.662" type="box" rgba="0.2 0.78 0.56 1"/>
+      <geom name="socket_ring_3" size="0.007 0.027 0.02" pos="-0.096 -0.22 0.662" type="box" rgba="0.2 0.78 0.56 1"/>
+      <geom name="socket_ring_4" size="0.007 0.027 0.02" pos="-0.164 -0.22 0.662" type="box" rgba="0.2 0.78 0.56 1"/>
+    </body>
+    <body name="bio_cube" pos="0.61 0.02 0.665">
+      <inertial pos="0 0 0" mass="0.075" diaginertia="2.8e-05 2.8e-05 2.8e-05"/>
+      <joint name="bio_cube_jnt" type="free"/>
+      <geom name="bio_cube_core" size="0.02 0.02 0.022" type="box" condim="4" friction="1.25 0.02 0.005" rgba="0.95 0.3 0.34 1"/>
+      <geom name="cube_face_top" size="0.016 0.016 0.0015" pos="0 0 0.0215" type="box" contype="0" conaffinity="0" rgba="0.98 0.82 0.16 1"/>
+      <geom name="cube_face_side" size="0.016 0.0015 0.018" pos="0 0.0195 0" type="box" contype="0" conaffinity="0" rgba="0.18 0.72 0.98 1"/>
+    </body>
+    <body name="bio_pen" pos="0.6 -0.1 0.69">
+      <inertial pos="0 0 0" mass="0.042" diaginertia="2e-05 2e-05 3.5e-06"/>
+      <joint name="bio_pen_jnt" type="free"/>
+      <geom name="bio_pen_body" size="0.011 0.045" type="cylinder" condim="4" friction="1.3 0.02 0.005" rgba="0.24 0.74 0.98 1"/>
+      <geom name="bio_pen_cap" size="0.0125 0.009" pos="0 0 0.04" type="cylinder" contype="0" conaffinity="0" rgba="0.98 0.56 0.16 1"/>
+    </body>
+    <body name="bio_sphere" pos="0.61 0.16 0.662">
+      <inertial pos="0 0 0" mass="0.055" diaginertia="1.8e-05 1.8e-05 1.8e-05"/>
+      <joint name="bio_sphere_jnt" type="free"/>
+      <geom name="bio_sphere_geom" size="0.019" condim="4" friction="1.2 0.02 0.005" rgba="0.68 0.45 0.98 1"/>
+    </body>
+  </worldbody>
+
+  <contact>
+    <exclude body1="arm_sh_rh_forearm" body2="arm_sh_rh_wrist"/>
+    <exclude body1="arm_sh_rh_thproximal" body2="arm_sh_rh_thmiddle"/>
+  </contact>
+
+  <tendon>
+    <fixed name="arm_sh_rh_FFJ0" springlength="0">
+      <joint joint="arm_sh_rh_FFJ2" coef="1"/>
+      <joint joint="arm_sh_rh_FFJ1" coef="1"/>
+    </fixed>
+    <fixed name="arm_sh_rh_MFJ0" springlength="0">
+      <joint joint="arm_sh_rh_MFJ2" coef="1"/>
+      <joint joint="arm_sh_rh_MFJ1" coef="1"/>
+    </fixed>
+    <fixed name="arm_sh_rh_RFJ0" springlength="0">
+      <joint joint="arm_sh_rh_RFJ2" coef="1"/>
+      <joint joint="arm_sh_rh_RFJ1" coef="1"/>
+    </fixed>
+    <fixed name="arm_sh_rh_LFJ0" springlength="0">
+      <joint joint="arm_sh_rh_LFJ2" coef="1"/>
+      <joint joint="arm_sh_rh_LFJ1" coef="1"/>
+    </fixed>
+  </tendon>
+
+  <actuator>
+    <general name="act_rover_x" joint="rover_x" ctrlrange="-1.5 1.5" forcerange="-400 400" input="pos" biastype="affine" gainprm="900" biasprm="0 -900 -180"/>
+    <general name="act_rover_y" joint="rover_y" ctrlrange="-1.5 1.5" forcerange="-400 400" input="pos" biastype="affine" gainprm="900" biasprm="0 -900 -180"/>
+    <general name="act_rover_yaw" joint="rover_yaw" ctrlrange="-3.14 3.14" forcerange="-200 200" input="pos" biastype="affine" gainprm="450" biasprm="0 -450 -90"/>
+    <general name="act_spine_lift" joint="spine_lift" ctrlrange="-0.08 0.24" forcerange="-600 600" input="pos" biastype="affine" gainprm="2200" biasprm="0 -2200 -320"/>
+    <general name="act_head_pan" joint="head_pan" ctrlrange="-1.4 1.4" forcerange="-15 15" input="pos" biastype="affine" gainprm="28" biasprm="0 -28 -4.5"/>
+    <general name="act_head_tilt" joint="head_tilt" ctrlrange="-0.35 1.05" forcerange="-15 15" input="pos" biastype="affine" gainprm="28" biasprm="0 -28 -4.5"/>
+    <general name="arm_shoulder_pan" class="arm_size3" joint="arm_shoulder_pan_joint"/>
+    <general name="arm_shoulder_lift" class="arm_size3" joint="arm_shoulder_lift_joint"/>
+    <general name="arm_elbow" class="arm_size3_limited" joint="arm_elbow_joint"/>
+    <general name="arm_wrist_1" class="arm_size1" joint="arm_wrist_1_joint"/>
+    <general name="arm_wrist_2" class="arm_size1" joint="arm_wrist_2_joint"/>
+    <general name="arm_wrist_3" class="arm_size1" joint="arm_wrist_3_joint"/>
+    <general name="arm_sh_rh_A_WRJ2" class="arm_sh_wrist_y" joint="arm_sh_rh_WRJ2"/>
+    <general name="arm_sh_rh_A_WRJ1" class="arm_sh_wrist_x" joint="arm_sh_rh_WRJ1"/>
+    <general name="arm_sh_rh_A_THJ5" class="arm_sh_thbase" joint="arm_sh_rh_THJ5"/>
+    <general name="arm_sh_rh_A_THJ4" class="arm_sh_thproximal" joint="arm_sh_rh_THJ4"/>
+    <general name="arm_sh_rh_A_THJ3" class="arm_sh_thhub" joint="arm_sh_rh_THJ3"/>
+    <general name="arm_sh_rh_A_THJ2" class="arm_sh_thmiddle" joint="arm_sh_rh_THJ2"/>
+    <general name="arm_sh_rh_A_THJ1" class="arm_sh_thdistal" joint="arm_sh_rh_THJ1"/>
+    <general name="arm_sh_rh_A_FFJ4" class="arm_sh_knuckle" joint="arm_sh_rh_FFJ4"/>
+    <general name="arm_sh_rh_A_FFJ3" class="arm_sh_proximal" joint="arm_sh_rh_FFJ3"/>
+    <general name="arm_sh_rh_A_FFJ0" class="arm_sh_middle_distal" tendon="arm_sh_rh_FFJ0"/>
+    <general name="arm_sh_rh_A_MFJ4" class="arm_sh_knuckle" joint="arm_sh_rh_MFJ4"/>
+    <general name="arm_sh_rh_A_MFJ3" class="arm_sh_proximal" joint="arm_sh_rh_MFJ3"/>
+    <general name="arm_sh_rh_A_MFJ0" class="arm_sh_middle_distal" tendon="arm_sh_rh_MFJ0"/>
+    <general name="arm_sh_rh_A_RFJ4" class="arm_sh_knuckle" joint="arm_sh_rh_RFJ4"/>
+    <general name="arm_sh_rh_A_RFJ3" class="arm_sh_proximal" joint="arm_sh_rh_RFJ3"/>
+    <general name="arm_sh_rh_A_RFJ0" class="arm_sh_middle_distal" tendon="arm_sh_rh_RFJ0"/>
+    <general name="arm_sh_rh_A_LFJ5" class="arm_sh_metacarpal" joint="arm_sh_rh_LFJ5"/>
+    <general name="arm_sh_rh_A_LFJ4" class="arm_sh_knuckle" joint="arm_sh_rh_LFJ4"/>
+    <general name="arm_sh_rh_A_LFJ3" class="arm_sh_proximal" joint="arm_sh_rh_LFJ3"/>
+    <general name="arm_sh_rh_A_LFJ0" class="arm_sh_middle_distal" tendon="arm_sh_rh_LFJ0"/>
+  </actuator>
+
+  <sensor>
+    <touch site="arm_sh_touch_site_thumb" name="sens_touch_thumb"/>
+    <touch site="arm_sh_touch_site_index" name="sens_touch_index"/>
+    <touch site="arm_sh_touch_site_middle" name="sens_touch_middle"/>
+    <touch site="arm_sh_touch_site_ring" name="sens_touch_ring"/>
+    <touch site="arm_sh_touch_site_little" name="sens_touch_little"/>
+
+    <tendonpos tendon="arm_sh_rh_FFJ0" name="sens_tendon_FFJ0"/>
+
+    <tendonpos tendon="arm_sh_rh_MFJ0" name="sens_tendon_MFJ0"/>
+
+    <tendonpos tendon="arm_sh_rh_RFJ0" name="sens_tendon_RFJ0"/>
+
+    <tendonpos tendon="arm_sh_rh_LFJ0" name="sens_tendon_LFJ0"/>
+  </sensor>
+
+  <keyframe>
+    <key name="arm_home" qpos="0 0 0 0 0 0 -1.5708 -1.5708 1.5708 -1.5708 -1.5708 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.61 0.02 0.665 1 0 0 0 0.6 -0.1 0.69 1 0 0 0 0.61 0.16 0.662 1 0 0 0" ctrl="0 0 0 0 0 0 -1.5708 -1.5708 1.5708 -1.5708 -1.5708 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0"/>
+  </keyframe>
+</mujoco>

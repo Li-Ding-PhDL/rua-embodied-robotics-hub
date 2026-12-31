@@ -1,11 +1,11 @@
 {
-  "updated_at": "2026-12-30 20:31:09",
+  "updated_at": "2026-12-31 21:01:15",
   "hardware": {
     "gpu_name": "NVIDIA RTX A6000",
-    "vram_used_mb": 2970,
+    "vram_used_mb": 47120,
     "vram_total_mb": 49140,
-    "gpu_util_pct": 6,
-    "gpu_temp_c": 66,
+    "gpu_util_pct": 2,
+    "gpu_temp_c": 61,
     "torch_version": "2.11.0+cu128",
     "cuda_available": true,
     "python_exe": "C:\\Users\\Q\\.embodied_ai_venv\\Scripts\\python.exe",
@@ -150,6 +150,23 @@
       "bench_fps": 2218872.6,
       "artifacts": [
         "isaac_mimic_robolab_3d.png"
+      ]
+    },
+    "bio_jepa_codesign_suite": {
+      "demo_id": "bio_jepa_codesign_suite",
+      "status": "ok",
+      "timestamp": "2026-12-31 21:01:14",
+      "metrics": {
+        "自研整机模型": "Bio-JEPA-Rover v1 (nq=57, 24-DOF 肌腱五指手 + 9路触觉/肌腱传感)",
+        "五指真物理抓举": "魔方抬升 +12.1 cm · 峰值指腹合力 67.2 N · 稳态误差 2.29 mm",
+        "18.05M Bio-JEPA": "18,048,557 参数 · SADL 损失 2.974→0.385 · 推理 2.33 ms",
+        "螺钉背隙排障对比": "M3松动抖振 5.1 mm → 对角1.45N·m锁紧后 2.29 mm",
+        "自遮挡盲操门控": "视觉门控自动降至 α=0.025 (触觉+肌腱权重 97.5%)",
+        "整机物理吞吐率": "22,394 steps/s (总耗时 3.0s)"
+      },
+      "bench_fps": 22393.7,
+      "artifacts": [
+        "bio_jepa_codesign_3d.png"
       ]
     }
   },

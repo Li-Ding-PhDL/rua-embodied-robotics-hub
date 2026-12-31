@@ -1,0 +1,229 @@
+<mujoco model="bio_exploded_cad_v1">
+  <compiler angle="radian"/>
+
+  <option timestep="0.005" gravity="0 0 0"/>
+
+  <visual>
+    <global fovy="40" offwidth="960" offheight="540"/>
+    <headlight ambient="0.36 0.38 0.45" diffuse="0.78 0.8 0.86" specular="0.5 0.5 0.55"/>
+  </visual>
+
+  <asset>
+    <texture type="skybox" colorspace="auto" name="sky" builtin="gradient" rgb1="0.06 0.11 0.22" rgb2="0.02 0.04 0.09" width="256" height="1536"/>
+    <texture type="2d" colorspace="auto" name="grid" builtin="checker" rgb1="0.09 0.14 0.22" rgb2="0.12 0.18 0.29" width="512" height="512"/>
+    <material name="cad_floor" texture="grid" texrepeat="12 12" reflectance="0.22"/>
+  </asset>
+
+  <worldbody>
+    <geom name="floor" size="4 4 0.1" type="plane" material="cad_floor"/>
+    <camera name="eye_cam" quat="0.817675 0.558039 0.0797198 0.116811" pos="0.22 -0.82 0.62" fovy="42"/>
+    <light pos="0.4 -1.4 1.8" dir="-0.150195 0.550716 -0.821068" diffuse="0.95 0.96 1"/>
+    <light pos="-0.8 1.2 1.5" dir="0.350456 -0.450586 -0.821068" diffuse="0.45 0.52 0.68"/>
+    <body name="part_housing" pos="-0.22 0 0.34">
+      <inertial pos="0 0 0" mass="0.2" diaginertia="0.0001 0.0001 0.0001"/>
+      <joint name="j_housing" type="slide" range="0 0.35" axis="-1 0 0"/>
+      <geom name="g_housing_cup" size="0.074 0.022" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.16 0.21 0.3 1"/>
+      <geom name="g_canfd_port" size="0.012 0.018 0.008" pos="-0.018 0 0.072" type="box" rgba="0.12 0.72 0.94 1"/>
+    </body>
+    <body name="part_foc_pcb" pos="-0.17 0 0.34">
+      <inertial pos="0 0 0" mass="0.08" diaginertia="0.0001 0.0001 0.0001"/>
+      <joint name="j_foc_pcb" type="slide" range="0 0.28" axis="-1 0 0"/>
+      <geom name="g_pcb_board" size="0.068 0.004" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.06 0.46 0.28 1"/>
+      <geom name="g_stm32_ic" size="0.003 0.012 0.012" pos="0.005 0.028 0.022" type="box" rgba="0.1 0.12 0.15 1"/>
+      <geom name="g_drv8323_ic" size="0.003 0.01 0.01" pos="0.005 -0.028 -0.018" type="box" rgba="0.1 0.12 0.15 1"/>
+      <geom name="g_mag_encoder" size="0.0035 0.008 0.008" pos="0.005 0 0" type="box" rgba="0.22 0.78 0.95 1"/>
+      <geom name="g_standoff_1" size="0.0035 0.008" pos="-0.01 0.054 0" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.88 0.72 0.22 1"/>
+      <geom name="g_standoff_2" size="0.0035 0.008" pos="-0.01 -0.027 0.047" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.88 0.72 0.22 1"/>
+      <geom name="g_standoff_3" size="0.0035 0.008" pos="-0.01 -0.027 -0.047" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.88 0.72 0.22 1"/>
+    </body>
+    <body name="part_stator" pos="-0.115 0 0.34">
+      <inertial pos="0 0 0" mass="0.25" diaginertia="0.0001 0.0001 0.0001"/>
+      <joint name="j_stator" type="slide" range="0 0.18" axis="-1 0 0"/>
+      <geom name="g_stator_iron" size="0.068 0.016" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.34 0.39 0.46 1"/>
+      <geom name="copper_coil_1" size="0.0095 0.018" pos="0 0.052 0" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.86 0.46 0.18 1"/>
+      <geom name="copper_coil_2" size="0.0095 0.018" pos="0 0.045 0.026" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.86 0.46 0.18 1"/>
+      <geom name="copper_coil_3" size="0.0095 0.018" pos="0 0.026 0.045" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.86 0.46 0.18 1"/>
+      <geom name="copper_coil_4" size="0.0095 0.018" pos="0 0 0.052" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.86 0.46 0.18 1"/>
+      <geom name="copper_coil_5" size="0.0095 0.018" pos="0 -0.026 0.045" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.86 0.46 0.18 1"/>
+      <geom name="copper_coil_6" size="0.0095 0.018" pos="0 -0.045 0.026" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.86 0.46 0.18 1"/>
+      <geom name="copper_coil_7" size="0.0095 0.018" pos="0 -0.052 0" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.86 0.46 0.18 1"/>
+      <geom name="copper_coil_8" size="0.0095 0.018" pos="0 -0.045 -0.026" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.86 0.46 0.18 1"/>
+      <geom name="copper_coil_9" size="0.0095 0.018" pos="0 -0.026 -0.045" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.86 0.46 0.18 1"/>
+      <geom name="copper_coil_10" size="0.0095 0.018" pos="0 0 -0.052" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.86 0.46 0.18 1"/>
+      <geom name="copper_coil_11" size="0.0095 0.018" pos="0 0.026 -0.045" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.86 0.46 0.18 1"/>
+      <geom name="copper_coil_12" size="0.0095 0.018" pos="0 0.045 -0.026" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.86 0.46 0.18 1"/>
+    </body>
+    <body name="part_rotor" pos="-0.065 0 0.34">
+      <inertial pos="0 0 0" mass="0.14" diaginertia="0.0001 0.0001 0.0001"/>
+      <joint name="j_rotor" type="slide" range="0 0.09" axis="-1 0 0"/>
+      <joint name="j_rotor_spin" axis="1 0 0"/>
+      <geom name="g_rotor_hub" size="0.033 0.018" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.72 0.77 0.84 1"/>
+      <geom name="magnet_pole_1" size="0.015 0.004 0.005" pos="0 0.036 0" type="box" rgba="0.88 0.22 0.26 1"/>
+      <geom name="magnet_pole_2" size="0.015 0.004 0.005" pos="0 0.0324 0.0156" type="box" rgba="0.22 0.58 0.92 1"/>
+      <geom name="magnet_pole_3" size="0.015 0.004 0.005" pos="0 0.0224 0.0281" type="box" rgba="0.88 0.22 0.26 1"/>
+      <geom name="magnet_pole_4" size="0.015 0.004 0.005" pos="0 0.008 0.0351" type="box" rgba="0.22 0.58 0.92 1"/>
+      <geom name="magnet_pole_5" size="0.015 0.004 0.005" pos="0 -0.008 0.0351" type="box" rgba="0.88 0.22 0.26 1"/>
+      <geom name="magnet_pole_6" size="0.015 0.004 0.005" pos="0 -0.0224 0.0281" type="box" rgba="0.22 0.58 0.92 1"/>
+      <geom name="magnet_pole_7" size="0.015 0.004 0.005" pos="0 -0.0324 0.0156" type="box" rgba="0.88 0.22 0.26 1"/>
+      <geom name="magnet_pole_8" size="0.015 0.004 0.005" pos="0 -0.036 0" type="box" rgba="0.22 0.58 0.92 1"/>
+      <geom name="magnet_pole_9" size="0.015 0.004 0.005" pos="0 -0.0324 -0.0156" type="box" rgba="0.88 0.22 0.26 1"/>
+      <geom name="magnet_pole_10" size="0.015 0.004 0.005" pos="0 -0.0224 -0.0281" type="box" rgba="0.22 0.58 0.92 1"/>
+      <geom name="magnet_pole_11" size="0.015 0.004 0.005" pos="0 -0.008 -0.0351" type="box" rgba="0.88 0.22 0.26 1"/>
+      <geom name="magnet_pole_12" size="0.015 0.004 0.005" pos="0 0.008 -0.0351" type="box" rgba="0.22 0.58 0.92 1"/>
+      <geom name="magnet_pole_13" size="0.015 0.004 0.005" pos="0 0.0224 -0.0281" type="box" rgba="0.88 0.22 0.26 1"/>
+      <geom name="magnet_pole_14" size="0.015 0.004 0.005" pos="0 0.0324 -0.0156" type="box" rgba="0.22 0.58 0.92 1"/>
+    </body>
+    <body name="part_harmonic" pos="-0.005 0 0.34">
+      <inertial pos="0 0 0" mass="0.18" diaginertia="0.0001 0.0001 0.0001"/>
+      <joint name="j_harmonic" type="slide" range="0 0.06" axis="1 0 0"/>
+      <geom name="g_wave_gen" size="0.012 0.041 0.036" type="ellipsoid" rgba="0.92 0.74 0.2 1"/>
+      <geom name="g_flexspline" size="0.046 0.02" pos="0.012 0 0" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.62 0.68 0.78 0.82"/>
+    </body>
+    <body name="part_bearing" pos="0.042 0 0.34">
+      <inertial pos="0 0 0" mass="0.22" diaginertia="0.0001 0.0001 0.0001"/>
+      <joint name="j_bearing" type="slide" range="0 0.14" axis="1 0 0"/>
+      <geom name="g_bearing_outer" size="0.072 0.011" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.46 0.52 0.6 1"/>
+      <geom name="g_bearing_race" size="0.056 0.012" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.82 0.86 0.9 1"/>
+    </body>
+    <body name="part_flange" pos="0.082 0 0.34">
+      <inertial pos="0 0 0" mass="0.16" diaginertia="0.0001 0.0001 0.0001"/>
+      <joint name="j_flange" type="slide" range="0 0.22" axis="1 0 0"/>
+      <geom name="g_flange_disc" size="0.07 0.009" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.12 0.64 0.86 1"/>
+      <geom name="g_flange_boss" size="0.032 0.006" pos="0.011 0 0" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.82 0.86 0.92 1"/>
+    </body>
+    <body name="m3_screw_1" pos="0.105 0.056 0.34">
+      <inertial pos="0 0 0" mass="0.01" diaginertia="1e-06 1e-06 1e-06"/>
+      <joint name="j_screw_1" type="slide" range="0 0.38" axis="1 0 0"/>
+      <geom name="g_screw_shaft_1" size="0.0042 0.016" pos="-0.016 0 0" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.72 0.76 0.82 1"/>
+      <geom name="g_screw_head_1" size="0.0078 0.005" pos="0.004 0 0" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.94 0.78 0.24 1"/>
+      <geom name="g_screw_hex_1" size="0.0038 0.0012" pos="0.0085 0 0" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.1 0.13 0.18 1"/>
+    </body>
+    <body name="m3_screw_2" pos="0.105 0.0396 0.3796">
+      <inertial pos="0 0 0" mass="0.01" diaginertia="1e-06 1e-06 1e-06"/>
+      <joint name="j_screw_2" type="slide" range="0 0.38" axis="1 0 0"/>
+      <geom name="g_screw_shaft_2" size="0.0042 0.016" pos="-0.016 0 0" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.72 0.76 0.82 1"/>
+      <geom name="g_screw_head_2" size="0.0078 0.005" pos="0.004 0 0" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.94 0.78 0.24 1"/>
+      <geom name="g_screw_hex_2" size="0.0038 0.0012" pos="0.0085 0 0" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.1 0.13 0.18 1"/>
+    </body>
+    <body name="m3_screw_3" pos="0.105 0 0.396">
+      <inertial pos="0 0 0" mass="0.01" diaginertia="1e-06 1e-06 1e-06"/>
+      <joint name="j_screw_3" type="slide" range="0 0.38" axis="1 0 0"/>
+      <geom name="g_screw_shaft_3" size="0.0042 0.016" pos="-0.016 0 0" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.72 0.76 0.82 1"/>
+      <geom name="g_screw_head_3" size="0.0078 0.005" pos="0.004 0 0" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.94 0.78 0.24 1"/>
+      <geom name="g_screw_hex_3" size="0.0038 0.0012" pos="0.0085 0 0" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.1 0.13 0.18 1"/>
+    </body>
+    <body name="m3_screw_4" pos="0.105 -0.0396 0.3796">
+      <inertial pos="0 0 0" mass="0.01" diaginertia="1e-06 1e-06 1e-06"/>
+      <joint name="j_screw_4" type="slide" range="0 0.38" axis="1 0 0"/>
+      <geom name="g_screw_shaft_4" size="0.0042 0.016" pos="-0.016 0 0" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.72 0.76 0.82 1"/>
+      <geom name="g_screw_head_4" size="0.0078 0.005" pos="0.004 0 0" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.94 0.78 0.24 1"/>
+      <geom name="g_screw_hex_4" size="0.0038 0.0012" pos="0.0085 0 0" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.1 0.13 0.18 1"/>
+    </body>
+    <body name="m3_screw_5" pos="0.105 -0.056 0.34">
+      <inertial pos="0 0 0" mass="0.01" diaginertia="1e-06 1e-06 1e-06"/>
+      <joint name="j_screw_5" type="slide" range="0 0.38" axis="1 0 0"/>
+      <geom name="g_screw_shaft_5" size="0.0042 0.016" pos="-0.016 0 0" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.72 0.76 0.82 1"/>
+      <geom name="g_screw_head_5" size="0.0078 0.005" pos="0.004 0 0" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.94 0.78 0.24 1"/>
+      <geom name="g_screw_hex_5" size="0.0038 0.0012" pos="0.0085 0 0" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.1 0.13 0.18 1"/>
+    </body>
+    <body name="m3_screw_6" pos="0.105 -0.0396 0.3004">
+      <inertial pos="0 0 0" mass="0.01" diaginertia="1e-06 1e-06 1e-06"/>
+      <joint name="j_screw_6" type="slide" range="0 0.38" axis="1 0 0"/>
+      <geom name="g_screw_shaft_6" size="0.0042 0.016" pos="-0.016 0 0" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.72 0.76 0.82 1"/>
+      <geom name="g_screw_head_6" size="0.0078 0.005" pos="0.004 0 0" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.94 0.78 0.24 1"/>
+      <geom name="g_screw_hex_6" size="0.0038 0.0012" pos="0.0085 0 0" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.1 0.13 0.18 1"/>
+    </body>
+    <body name="m3_screw_7" pos="0.105 0 0.284">
+      <inertial pos="0 0 0" mass="0.01" diaginertia="1e-06 1e-06 1e-06"/>
+      <joint name="j_screw_7" type="slide" range="0 0.38" axis="1 0 0"/>
+      <geom name="g_screw_shaft_7" size="0.0042 0.016" pos="-0.016 0 0" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.72 0.76 0.82 1"/>
+      <geom name="g_screw_head_7" size="0.0078 0.005" pos="0.004 0 0" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.94 0.78 0.24 1"/>
+      <geom name="g_screw_hex_7" size="0.0038 0.0012" pos="0.0085 0 0" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.1 0.13 0.18 1"/>
+    </body>
+    <body name="m3_screw_8" pos="0.105 0.0396 0.3004">
+      <inertial pos="0 0 0" mass="0.01" diaginertia="1e-06 1e-06 1e-06"/>
+      <joint name="j_screw_8" type="slide" range="0 0.38" axis="1 0 0"/>
+      <geom name="g_screw_shaft_8" size="0.0042 0.016" pos="-0.016 0 0" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.72 0.76 0.82 1"/>
+      <geom name="g_screw_head_8" size="0.0078 0.005" pos="0.004 0 0" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.94 0.78 0.24 1"/>
+      <geom name="g_screw_hex_8" size="0.0038 0.0012" pos="0.0085 0 0" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.1 0.13 0.18 1"/>
+    </body>
+    <body name="finger_base" pos="0.58 0.04 0.2" quat="0.839192 0 0 -0.543835">
+      <geom name="g_metacarpal" size="0.022 0.018 0.04" type="box" rgba="0.18 0.24 0.34 1"/>
+      <geom name="g_tensioner_nut" size="0.007 0.016" pos="0 -0.024 -0.015" type="cylinder" rgba="0.94 0.76 0.2 1"/>
+      <site name="s_ten_origin" size="0.004" pos="0 -0.024 0.005" rgba="0.98 0.8 0.2 1"/>
+      <site name="s_ext_origin" size="0.004" pos="0 0.022 0.005" rgba="0.2 0.88 0.98 1"/>
+      <body name="pin_mcp" pos="0 0 0.044">
+        <inertial pos="0 0 0" mass="0.005" diaginertia="1e-06 1e-06 1e-06"/>
+        <joint name="j_pin_mcp" type="slide" range="0 0.14" axis="1 0 0"/>
+        <geom name="g_peek_mcp" size="0.0085 0.02" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.88 0.84 0.72 1"/>
+        <geom name="g_pin_mcp_shaft" size="0.0052 0.025" pos="0.006 0 0" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.78 0.82 0.88 1"/>
+        <geom name="g_pin_mcp_head" size="0.0088 0.004" pos="0.032 0 0" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.94 0.78 0.24 1"/>
+      </body>
+      <body name="f_prox" pos="0 0 0.044">
+        <inertial pos="0 0 0.045" mass="0.03" diaginertia="1e-05 1e-05 1e-05"/>
+        <joint name="j_f_mcp" range="-0.1 1.35" damping="0.2" axis="1 0 0"/>
+        <geom name="g_prox_bone" size="0.015 0.037" pos="0 0 0.045" quat="0 1 0 0" type="capsule" rgba="0.76 0.82 0.9 0.88"/>
+        <geom name="g_pulley_mcp" size="0.008 0.006" pos="0 -0.017 0.012" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.14 0.76 0.94 1"/>
+        <site name="s_ten_p1" size="0.0035" pos="0 -0.023 0.015"/>
+        <site name="s_ten_p2" size="0.0035" pos="0 -0.021 0.076"/>
+        <site name="s_ext_p1" size="0.0035" pos="0 0.02 0.045"/>
+        <body name="pin_pip" pos="0 0 0.09">
+          <inertial pos="0 0 0" mass="0.005" diaginertia="1e-06 1e-06 1e-06"/>
+          <joint name="j_pin_pip" type="slide" range="0 0.14" axis="1 0 0"/>
+          <geom name="g_peek_pip" size="0.0078 0.018" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.88 0.84 0.72 1"/>
+          <geom name="g_pin_pip_shaft" size="0.0048 0.022" pos="0.006 0 0" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.78 0.82 0.88 1"/>
+          <geom name="g_pin_pip_head" size="0.0082 0.004" pos="0.029 0 0" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.94 0.78 0.24 1"/>
+        </body>
+        <body name="f_mid" pos="0 0 0.09">
+          <inertial pos="0 0 0.032" mass="0.02" diaginertia="1e-05 1e-05 1e-05"/>
+          <joint name="j_f_pip" range="0 1.45" damping="0.15" axis="1 0 0"/>
+          <geom name="g_mid_bone" size="0.0135 0.026" pos="0 0 0.032" quat="0 1 0 0" type="capsule" rgba="0.76 0.82 0.9 0.88"/>
+          <geom name="g_pulley_pip" size="0.0075 0.005" pos="0 -0.015 0.01" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.14 0.76 0.94 1"/>
+          <site name="s_ten_m1" size="0.0035" pos="0 -0.02 0.012"/>
+          <site name="s_ten_m2" size="0.0035" pos="0 -0.018 0.052"/>
+          <site name="s_ext_m1" size="0.0035" pos="0 0.018 0.032"/>
+          <body name="pin_dip" pos="0 0 0.064">
+            <inertial pos="0 0 0" mass="0.004" diaginertia="1e-06 1e-06 1e-06"/>
+            <joint name="j_pin_dip" type="slide" range="0 0.14" axis="1 0 0"/>
+            <geom name="g_pin_dip_shaft" size="0.0045 0.02" pos="0.005 0 0" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.78 0.82 0.88 1"/>
+            <geom name="g_pin_dip_head" size="0.0075 0.0038" pos="0.026 0 0" quat="0.707107 0 0.707107 0" type="cylinder" rgba="0.94 0.78 0.24 1"/>
+          </body>
+          <body name="f_dist" pos="0 0 0.064">
+            <inertial pos="0 0 0.022" mass="0.015" diaginertia="1e-05 1e-05 1e-05"/>
+            <joint name="j_f_dip" range="0 1.2" damping="0.12" axis="1 0 0"/>
+            <geom name="g_dist_bone" size="0.012 0.0165" pos="0 0 0.0215" quat="0 1 0 0" type="capsule" rgba="0.76 0.82 0.9 0.88"/>
+            <geom name="g_tactile_pad" size="0.011 0.006 0.016" pos="0 -0.009 0.028" type="ellipsoid" rgba="0.08 0.88 0.72 0.95"/>
+            <site name="s_ten_tip" size="0.0035" pos="0 -0.015 0.016"/>
+            <site name="s_ext_tip" size="0.0035" pos="0 0.014 0.02"/>
+          </body>
+        </body>
+      </body>
+    </body>
+  </worldbody>
+
+  <tendon>
+    <spatial name="dyneema_flexor" width="0.0028" rgba="0.98 0.78 0.16 1" springlength="0.209271">
+      <site site="s_ten_origin"/>
+      <site site="s_ten_p1"/>
+      <site site="s_ten_p2"/>
+      <site site="s_ten_m1"/>
+      <site site="s_ten_m2"/>
+      <site site="s_ten_tip"/>
+    </spatial>
+    <spatial name="dyneema_extensor" width="0.0022" rgba="0.16 0.82 0.98 1" springlength="0.213203">
+      <site site="s_ext_origin"/>
+      <site site="s_ext_p1"/>
+      <site site="s_ext_m1"/>
+      <site site="s_ext_tip"/>
+    </spatial>
+    <fixed name="dip_pip_couple" springlength="0">
+      <joint joint="j_f_pip" coef="0.67"/>
+      <joint joint="j_f_dip" coef="-1"/>
+    </fixed>
+  </tendon>
+
+  <equality>
+
+    <tendon tendon1="dip_pip_couple"/>
+  </equality>
+</mujoco>
