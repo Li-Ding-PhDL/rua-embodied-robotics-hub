@@ -86,7 +86,11 @@ SCREW_AND_PART_SPECS: list[dict[str, Any]] = [
 CROSS_STAR_ORDER: list[int] = [0, 4, 2, 6, 1, 5, 3, 7]
 
 
-def build_bio_jepa_rover_model(return_xml: bool = False) -> mujoco.MjModel | tuple[mujoco.MjModel, str]:
+def build_bio_jepa_rover_model(
+    return_xml: bool = False,
+    custom_obj_boxes: list[dict[str, Any]] | None = None,
+    custom_obj_half_z: float = 0.024,
+) -> mujoco.MjModel | tuple[mujoco.MjModel, str]:
     """Compose Bio-JEPA-Rover v1 using MuJoCo MjSpec (Mobile Omni-Base + Spine + Active Stereo Head + UR5e + Shadow Hand)."""
     ur5e_xml = MENAGERIE_DIR / "universal_robots_ur5e" / "ur5e.xml"
     hand_xml = MENAGERIE_DIR / "shadow_hand" / "right_hand.xml"
@@ -184,11 +188,12 @@ def build_bio_jepa_rover_model(return_xml: bool = False) -> mujoco.MjModel | tup
       <asset>
         <texture name="sky" type="skybox" builtin="gradient" rgb1="0.07 0.13 0.24" rgb2="0.02 0.04 0.08" width="256" height="256"/>
         <texture name="grid" type="2d" builtin="checker" rgb1="0.11 0.16 0.25" rgb2="0.15 0.22 0.34" width="512" height="512"/>
+        <texture name="desk_tex" type="2d" builtin="checker" rgb1="0.20 0.27 0.38" rgb2="0.25 0.33 0.45" width="256" height="256"/>
         <material name="floor_mat" texture="grid" texrepeat="10 10" reflectance="0.18"/>
         <material name="chassis_dark" rgba="0.11 0.15 0.22 1" specular="0.45" shininess="0.35"/>
         <material name="chassis_cyan" rgba="0.10 0.68 0.88 1" specular="0.6" shininess="0.5"/>
         <material name="alu_silver" rgba="0.76 0.80 0.86 1" specular="0.7" shininess="0.6"/>
-        <material name="wood_top" rgba="0.22 0.28 0.38 1" specular="0.25" shininess="0.2"/>
+        <material name="wood_top" texture="desk_tex" texrepeat="14 20" specular="0.22" shininess="0.2"/>
       </asset>
       <worldbody>
         <light pos="0.8 -1.4 2.8" dir="-0.15 0.45 -0.88" diffuse="0.92 0.94 1.0" castshadow="true"/>
@@ -246,8 +251,10 @@ def build_bio_jepa_rover_model(return_xml: bool = False) -> mujoco.MjModel | tup
                 <geom name="head_visor" type="box" pos="0.03 0 0" size="0.042 0.095 0.036" material="chassis_dark" contype="0" conaffinity="0"/>
                 <geom name="eye_lens_l" type="cylinder" pos="0.073 0.048 0" quat="0.7071 0 0.7071 0" size="0.018 0.006" material="chassis_cyan" contype="0" conaffinity="0"/>
                 <geom name="eye_lens_r" type="cylinder" pos="0.073 -0.048 0" quat="0.7071 0 0.7071 0" size="0.018 0.006" material="chassis_cyan" contype="0" conaffinity="0"/>
-                <!-- Head Stereo RGB-D Camera aligned forward (+X of stereo_head, Z up) -->
+                <!-- True Biomimetic Left/Right Stereo RGB Cameras (Baseline B = 96.0 mm) + Center Reference -->
                 <camera name="eye_cam" pos="0.078 0.0 0.0" xyaxes="0 -1 0 0 0 1" fovy="52"/>
+                <camera name="eye_cam_left" pos="0.078 0.048 0.0" xyaxes="0 -1 0 0 0 1" fovy="52"/>
+                <camera name="eye_cam_right" pos="0.078 -0.048 0.0" xyaxes="0 -1 0 0 0 1" fovy="52"/>
               </body>
             </body>
           </body>
@@ -313,6 +320,31 @@ def build_bio_jepa_rover_model(return_xml: bool = False) -> mujoco.MjModel | tup
     )
 
     parent_spec = mujoco.MjSpec.from_string(parent_xml)
+
+    # Optional: Dynamically inject user's RGB-to-3D or 3-View-Carved Graspable Rigid Body right onto the workbench!
+    if custom_obj_boxes:
+        cbody = parent_spec.worldbody.add_body(
+            name="custom_rgb_obj",
+            pos=[0.61, 0.02, round(0.643 + custom_obj_half_z, 4)],
+        )
+        cbody.add_freejoint(name="custom_rgb_jnt")
+        cbody.mass = 0.068
+        cbody.inertia = [2.6e-5, 2.6e-5, 2.6e-5]
+        per_box_mass = round(0.068 / max(1, len(custom_obj_boxes)), 5)
+        for b_idx, bx in enumerate(custom_obj_boxes):
+            g = cbody.add_geom(
+                name=f"custom_vox_{b_idx}",
+                type=mujoco.mjtGeom.mjGEOM_BOX,
+                pos=bx["pos"],
+                size=bx["size"],
+                rgba=bx["rgba"],
+                mass=per_box_mass,
+                condim=4,
+                friction=[1.35, 0.02, 0.005],
+            )
+            _ = g
+        # Move default bio_cube slightly aside so the newly generated 3D object sits dead-center in the 5-finger grasp zone!
+        parent_spec.body("bio_cube").pos = [0.74, 0.30, 0.665]
 
     # 1. Attach Shadow Hand coaxially onto UR5e's native attachment_site (keeping UR5e's coaxial quat="-1 1 0 0")
     arm_spec.option.cone = mujoco.mjtCone.mjCONE_ELLIPTIC

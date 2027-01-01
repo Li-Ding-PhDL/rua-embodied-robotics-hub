@@ -11,6 +11,8 @@ Dimensions:
 """
 from __future__ import annotations
 
+import base64
+import io
 import json
 import os
 import subprocess
@@ -21,9 +23,11 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 from fastapi import Body, FastAPI, HTTPException
 from fastapi.responses import HTMLResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
+from PIL import Image
 
 HUB_DIR = Path(__file__).resolve().parent
 if str(HUB_DIR) not in sys.path:
@@ -33,6 +37,7 @@ from bio_jepa_brain import FAULT_CATALOG, HARDWARE_ALGORITHM_STACK, SYNERGY_PRES
 from bio_robot_spec import CROSS_STAR_ORDER, SCREW_AND_PART_SPECS
 from live3d_engine import get_live3d_engine
 from registry import OUTPUTS_DIR, get_catalog_status, get_hardware_telemetry, get_repo_by_id
+from rgb_to_3d_engine import _encode_jpg_b64, make_preset_rgb_image
 from sim_engines import DEMO_SPECS, launch_interactive_3d_viewer
 
 app = FastAPI(title="Bio-JEPA 仿生轮臂五指机器人 · 五维正向造机工程 Studio")
@@ -230,6 +235,79 @@ def api_live3d_control(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
 @app.post("/api/live3d/export_ply")
 def api_export_ply() -> dict[str, Any]:
     return get_live3d_engine().export_pointcloud_ply()
+
+
+def _decode_data_url_rgb(data_url: str) -> np.ndarray:
+    raw = data_url.split(",", 1)[1] if "," in data_url else data_url
+    img = Image.open(io.BytesIO(base64.b64decode(raw))).convert("RGB")
+    return np.array(img, dtype=np.uint8)
+
+
+@app.post("/api/rgb3d/stereo_sgbm")
+def api_rgb3d_stereo_sgbm() -> dict[str, Any]:
+    return get_live3d_engine().request_rgb_3d_vision_op("stereo_sgbm")
+
+
+@app.post("/api/rgb3d/motion_parallax")
+def api_rgb3d_motion_parallax() -> dict[str, Any]:
+    return get_live3d_engine().request_rgb_3d_vision_op("motion_parallax")
+
+
+@app.post("/api/rgb3d/from_single_rgb")
+def api_rgb3d_from_single_rgb(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    eng = get_live3d_engine()
+    preset_id = payload.get("preset_id")
+    img_b64 = payload.get("image_b64")
+    span_cm = float(payload.get("span_cm", 4.6))
+    span_m = max(0.032, min(0.058, span_cm / 100.0))
+    if img_b64:
+        img_rgb = _decode_data_url_rgb(str(img_b64))
+        label = str(payload.get("label") or "上传RGB三色图3D体")
+    else:
+        pid = str(preset_id or "citrus_fruit")
+        img_rgb = make_preset_rgb_image(pid, size=192)
+        preset_labels = {
+            "citrus_fruit": "柑橘三色图3D实体",
+            "t_wrench": "T型扳手三色图3D件",
+            "flask_vessel": "实验器皿三色图3D体",
+        }
+        label = str(payload.get("label") or preset_labels.get(pid, "三色图3D实体"))
+    res = eng.spawn_custom_3d_from_rgb(img_rgb, label=label, target_span_m=span_m)
+    res.pop("mj_boxes", None)
+    res["label"] = label
+    return res
+
+
+@app.post("/api/rgb3d/from_3views")
+def api_rgb3d_from_3views(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    eng = get_live3d_engine()
+    f_b64 = str(payload.get("front_b64") or "")
+    t_b64 = str(payload.get("top_b64") or "")
+    s_b64 = str(payload.get("side_b64") or "")
+    if not (f_b64 and t_b64 and s_b64):
+        raise HTTPException(status_code=400, detail="请提供正视图、俯视图、侧视图三张轮廓图")
+    f_rgb = _decode_data_url_rgb(f_b64)
+    t_rgb = _decode_data_url_rgb(t_b64)
+    s_rgb = _decode_data_url_rgb(s_b64)
+    span_cm = float(payload.get("span_cm", 4.8))
+    span_m = max(0.034, min(0.058, span_cm / 100.0))
+    label = str(payload.get("label") or "三视图体素零件")
+    res = eng.spawn_custom_3d_from_3views(f_rgb, t_rgb, s_rgb, label=label, target_span_m=span_m)
+    res.pop("mj_boxes", None)
+    # Build crisp 3-view horizontal preview strip
+    p_strip = np.hstack([
+        np.array(Image.fromarray(f_rgb).resize((150, 150))),
+        np.array(Image.fromarray(t_rgb).resize((150, 150))),
+        np.array(Image.fromarray(s_rgb).resize((150, 150))),
+    ])
+    res["preview_b64"] = _encode_jpg_b64(p_strip, quality=86)
+    res["label"] = label
+    return res
+
+
+@app.post("/api/rgb3d/clear_custom")
+def api_rgb3d_clear_custom() -> dict[str, Any]:
+    return get_live3d_engine().clear_custom_3d_object()
 
 
 @app.get("/api/live3d/episodes")
@@ -774,10 +852,11 @@ HTML_STUDIO = r"""<!DOCTYPE html>
     <div class="dim-pane" id="dpane_4">
       <div class="sec-box">
         <div class="sec-title">
-          <span>👁️ 双机位机器视觉：头部主动双目 RGB-D vs 腕部手眼近景</span>
-          <div style="display:flex;gap:5px;">
-            <button class="mini active" id="cam_eye_cam" onclick="setVisionCam('eye_cam')">👀 头部双目 (eye_cam)</button>
-            <button class="mini" id="cam_wrist_cam" onclick="setVisionCam('wrist_cam')">🤚 腕部手眼 (wrist_cam)</button>
+          <span>👁️ 第一视角机器视觉：双目 RGB-D / 纯RGB实时SGBM / 腕部手眼</span>
+          <div style="display:flex;gap:4px;flex-wrap:wrap;">
+            <button class="mini active" id="cam_eye_cam" onclick="setVisionCam('eye_cam')">👀 头部双目</button>
+            <button class="mini" id="cam_pure_rgb_sgbm" onclick="setVisionCam('pure_rgb_sgbm')" title="完全禁用仿真器深度缓存，仅靠左右眼纯RGB三色图实时SGBM计算深度">🌈 纯RGB双目SGBM</button>
+            <button class="mini" id="cam_wrist_cam" onclick="setVisionCam('wrist_cam')">🤚 腕部手眼</button>
           </div>
         </div>
         <img id="robotEyeImg" src="/api/live3d/eye_snapshot.jpg" style="width:100%;border-radius:8px;border:1px solid #243b6b;background:#050914;" alt="第一视角 RGB + 米制深度热力图" />
@@ -787,6 +866,85 @@ HTML_STUDIO = r"""<!DOCTYPE html>
           <button class="mini" onclick="toggleRecordEp()" id="btnRecEp">🔴 录制 LeRobot 多模态示教 (.NPZ)</button>
           <button class="mini" onclick="openEpisodesDir()">📂 打开示教目录</button>
           <span id="eyeMinTag" class="badge b-ext" style="margin-left:auto;">最近深度: -- m</span>
+        </div>
+      </div>
+
+      <!-- PIPELINE 1 & 2: PURE RGB STEREO SGBM & ACTIVE MONOCULAR MOTION PARALLAX -->
+      <div class="sec-box" style="border-color:#0284c7;">
+        <div class="sec-title">
+          <span>🌈 纯 RGB 三色图立体视觉：双目视差 SGBM & 单目摆头运动视差 3D</span>
+          <span class="badge b-ok">零深度传感器外挂</span>
+        </div>
+        <div style="font-size:11.1px;color:#94a3b8;line-height:1.45;">
+          解答“为什么不能只用三色图生成 3D”：既可用仿生左右眼（瞳距 <b>B=96mm</b>）两张纯 8-bit RGB 图做 <code>StereoSGBM</code> 视差三角化（Z=fB/d），也可仅用<b>单颗 RGB 相机 + 仿生颈部横摆 Δb=45mm</b> 稠密光流运动视差恢复米制 3D 点云并与物理真值审计误差！
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="primary mini" id="btnStereoSgbm" onclick="runPureStereoSgbm()">👁️ 纯双目RGB视差SGBM解算3D + 误差审计</button>
+          <button class="emerald mini" id="btnMonoParallax" onclick="runMonoMotionParallax()">🦢 单目RGB主动摆头(Δb=45mm)光流3D重建</button>
+        </div>
+        <div id="rgb3dResultBox" style="display:none;background:#050a15;border:1px solid #1e3a6e;border-radius:8px;padding:7px;margin-top:4px;">
+          <img id="rgb3dPreviewImg" style="width:100%;border-radius:6px;border:1px solid #1e293b;margin-bottom:5px;" alt="纯三色图/三视图 3D 生成诊断图" />
+          <div id="rgb3dSummaryTxt" style="font-size:11.2px;color:#a7f3d0;line-height:1.45;"></div>
+          <div id="rgb3dLinksBox" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:5px;font-size:11.2px;"></div>
+        </div>
+      </div>
+
+      <!-- PIPELINE 3: SINGLE RGB IMAGE -> WATER-TIGHT 3D OBJECT SPAWNED FOR 5-FINGER GRASP -->
+      <div class="sec-box" style="border-color:#10b981;">
+        <div class="sec-title">
+          <span>🖼️ 单张 RGB 三色图 → 生成三维实体 (.STL) 空投桌面供五指抓取</span>
+          <button class="warn mini" onclick="resetCustom3DObj()">🔄 恢复默认魔方</button>
+        </div>
+        <div style="font-size:11.1px;color:#94a3b8;line-height:1.44;">
+          任意上传一张物体 RGB 彩图或点选预设彩图 → 自动分割前景轮廓 + 欧氏距离场与明暗度三维膨胀（Shape-from-Contour & Shading）→ 导出水密 <code>.STL</code> 网格与凸包碰撞体并直接投放到左侧工作台，让 24 自由度五指灵巧手现场包络抓起！
+        </div>
+        <div class="slider-row">
+          <span class="lbl">生成实体包络尺寸</span>
+          <input type="range" id="slRgbSpan" min="3.8" max="5.4" step="0.2" value="4.6" oninput="document.getElementById('valRgbSpan').textContent=this.value+' cm'" />
+          <span class="val" id="valRgbSpan">4.6 cm</span>
+        </div>
+        <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">
+          <button class="emerald mini" onclick="spawnPresetRgb3D('citrus_fruit','柑橘三色图3D体')">🍊 柑橘三色图→3D抓取</button>
+          <button class="primary mini" onclick="spawnPresetRgb3D('t_wrench','T型扳手三色图3D件')">🔧 T型扳手三色图→3D抓取</button>
+          <button class="mini" onclick="spawnPresetRgb3D('flask_vessel','实验器皿三色图3D体')">🏺 实验器皿三色图→3D抓取</button>
+          <label class="mini" style="background:#172554;border:1px solid #3b82f6;color:#dbeafe;padding:4px 8px;border-radius:6px;cursor:pointer;font-size:11.2px;">
+            📤 上传本地RGB图片转3D
+            <input type="file" id="rgbFileInp" accept="image/*" style="display:none;" onchange="onUploadSingleRgb(this)" />
+          </label>
+        </div>
+      </div>
+
+      <!-- PIPELINE 4: MECHANICAL 3-VIEW ORTHOGRAPHIC VISUAL-HULL VOXEL CARVING -->
+      <div class="sec-box" style="border-color:#f59e0b;">
+        <div class="sec-title">
+          <span>📐 机械工程三视图（正视 / 俯视 / 侧视）体素雕刻 → 3D 零件入场抓取</span>
+          <button class="primary mini" id="btnCarve3View" onclick="spawnFrom3Views()">🚀 三视图雕刻3D并空投抓取</button>
+        </div>
+        <div style="font-size:11px;color:#94a3b8;line-height:1.42;">
+          支持鼠标直接在三张蓝图上<b>手绘涂抹截面</b>、载入标准机械零件三视图预设或分别传图，实时计算三维体素布尔交集 <code>V(x,y,z) = M_正(x,z) ∧ M_俯(x,y) ∧ M_侧(y,z)</code> 生成可抓持 3D 零件：
+        </div>
+        <div style="display:flex;gap:5px;flex-wrap:wrap;">
+          <button class="mini" onclick="load3ViewPreset('l_bracket')">🔩 预设：L型角件支架</button>
+          <button class="mini" onclick="load3ViewPreset('cross_flange')">⚙️ 预设：十字法兰联轴器</button>
+          <button class="mini" onclick="load3ViewPreset('t_pin')">🧪 预设：T型阶梯插销</button>
+          <button class="mini" onclick="clear3ViewCanvases()">🧹 清空手绘画布</button>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center;">
+          <div style="background:#050b16;padding:5px;border-radius:7px;border:1px solid #1e3a5f;">
+            <div style="font-size:10.5px;color:#7dd3fc;margin-bottom:3px;">正视图 Front (X-Z)</div>
+            <canvas id="cvsFront" width="112" height="112" style="width:104px;height:104px;border-radius:5px;border:1px solid #2563eb;cursor:crosshair;touch-action:none;"></canvas>
+            <label style="display:block;font-size:10px;color:#94a3b8;cursor:pointer;margin-top:2px;">📁 传正视图<input type="file" accept="image/*" style="display:none;" onchange="load3ViewFile(this,'cvsFront')"/></label>
+          </div>
+          <div style="background:#050b16;padding:5px;border-radius:7px;border:1px solid #1e3a5f;">
+            <div style="font-size:10.5px;color:#34d399;margin-bottom:3px;">俯视图 Top (X-Y)</div>
+            <canvas id="cvsTop" width="112" height="112" style="width:104px;height:104px;border-radius:5px;border:1px solid #10b981;cursor:crosshair;touch-action:none;"></canvas>
+            <label style="display:block;font-size:10px;color:#94a3b8;cursor:pointer;margin-top:2px;">📁 传俯视图<input type="file" accept="image/*" style="display:none;" onchange="load3ViewFile(this,'cvsTop')"/></label>
+          </div>
+          <div style="background:#050b16;padding:5px;border-radius:7px;border:1px solid #1e3a5f;">
+            <div style="font-size:10.5px;color:#fbbf24;margin-bottom:3px;">侧视图 Side (Y-Z)</div>
+            <canvas id="cvsSide" width="112" height="112" style="width:104px;height:104px;border-radius:5px;border:1px solid #f59e0b;cursor:crosshair;touch-action:none;"></canvas>
+            <label style="display:block;font-size:10px;color:#94a3b8;cursor:pointer;margin-top:2px;">📁 传侧视图<input type="file" accept="image/*" style="display:none;" onchange="load3ViewFile(this,'cvsSide')"/></label>
+          </div>
         </div>
       </div>
 
@@ -1076,13 +1234,241 @@ async function trainSadlNow() {
   }
 }
 
-// ================= Dimension 4: Active Stereo / Eye-in-Hand Vision =================
+// ================= Dimension 4: Active Stereo / Pure-RGB & 3-View 3D Generation =================
 function setVisionCam(cn) {
-  document.getElementById('cam_eye_cam').classList.toggle('active', cn === 'eye_cam');
-  document.getElementById('cam_wrist_cam').classList.toggle('active', cn === 'wrist_cam');
+  ['eye_cam', 'pure_rgb_sgbm', 'wrist_cam'].forEach(k => {
+    const el = document.getElementById('cam_' + k);
+    if (el) el.classList.toggle('active', cn === k);
+  });
   if (currentLiveScene !== 'bio_rover') switchScene('bio_rover');
   sendBio({ active_camera: cn });
 }
+
+function showRgb3dResult(d) {
+  const box = document.getElementById('rgb3dResultBox');
+  const img = document.getElementById('rgb3dPreviewImg');
+  const txt = document.getElementById('rgb3dSummaryTxt');
+  const links = document.getElementById('rgb3dLinksBox');
+  if (!d || !d.ok) {
+    document.getElementById('runBanner').textContent = '⚠ ' + ((d && (d.message || d.detail)) || '3D重建请求失败');
+    return;
+  }
+  box.style.display = 'block';
+  if (d.preview_b64) {
+    img.style.display = 'block';
+    img.src = d.preview_b64;
+  } else {
+    img.style.display = 'none';
+  }
+  txt.textContent = d.summary || '纯 RGB 三维重建完成';
+  let html = '';
+  if (d.stl_filename) {
+    html += `<a href="/outputs/generated_3d/${d.stl_filename}" download="${d.stl_filename}" style="color:#38bdf8;text-decoration:none;font-weight:600;">⬇ 下载水密3D网格 (${d.stl_filename})</a>`;
+  }
+  if (d.ply_filename) {
+    html += `<a href="/outputs/pointclouds/${d.ply_filename}" download="${d.ply_filename}" style="color:#34d399;text-decoration:none;font-weight:600;">☁️ 下载彩色3D点云 (${d.ply_filename})</a>`;
+  }
+  links.innerHTML = html;
+  document.getElementById('runBanner').textContent = '🌈 ' + (d.summary || '纯三色图 3D 生成完成');
+}
+
+async function runPureStereoSgbm() {
+  const btn = document.getElementById('btnStereoSgbm');
+  btn.disabled = true; btn.textContent = '⏳ 左右眼RGB视差解算中...';
+  try {
+    const r = await fetch('/api/rgb3d/stereo_sgbm', { method: 'POST' });
+    showRgb3dResult(await r.json());
+  } finally {
+    btn.disabled = false; btn.textContent = '👁️ 纯双目RGB视差SGBM解算3D + 误差审计';
+  }
+}
+
+async function runMonoMotionParallax() {
+  const btn = document.getElementById('btnMonoParallax');
+  btn.disabled = true; btn.textContent = '⏳ 单目摆头光流三角化中...';
+  try {
+    const r = await fetch('/api/rgb3d/motion_parallax', { method: 'POST' });
+    showRgb3dResult(await r.json());
+  } finally {
+    btn.disabled = false; btn.textContent = '🦢 单目RGB主动摆头(Δb=45mm)光流3D重建';
+  }
+}
+
+async function spawnPresetRgb3D(presetId, label) {
+  const spanCm = parseFloat(document.getElementById('slRgbSpan').value || '4.6');
+  document.getElementById('runBanner').textContent = `⏳ 正在由「${label}」单张三色图恢复三维体积并空投桌面...`;
+  const r = await fetch('/api/rgb3d/from_single_rgb', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ preset_id: presetId, label: label, span_cm: spanCm }),
+  });
+  currentLiveScene = 'bio_rover';
+  showRgb3dResult(await r.json());
+}
+
+function onUploadSingleRgb(inp) {
+  const f = inp.files && inp.files[0];
+  if (!f) return;
+  const reader = new FileReader();
+  reader.onload = async (ev) => {
+    const spanCm = parseFloat(document.getElementById('slRgbSpan').value || '4.6');
+    const cleanName = (f.name || '上传三色图').replace(/\.[^.]+$/, '').slice(0, 14);
+    document.getElementById('runBanner').textContent = `⏳ 正在分割「${cleanName}」生成水密 3D 实体...`;
+    const r = await fetch('/api/rgb3d/from_single_rgb', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ image_b64: ev.target.result, label: cleanName + '_3D体', span_cm: spanCm }),
+    });
+    currentLiveScene = 'bio_rover';
+    showRgb3dResult(await r.json());
+    inp.value = '';
+  };
+  reader.readAsDataURL(f);
+}
+
+async function resetCustom3DObj() {
+  const r = await fetch('/api/rgb3d/clear_custom', { method: 'POST' });
+  const d = await r.json();
+  document.getElementById('runBanner').textContent = '🔄 ' + (d.message || '已恢复默认红黄魔方');
+}
+
+// --- Orthographic 3-View Interactive Blueprint Canvases ---
+let current3ViewLabel = 'L型角件支架';
+function drawBlueprintGrid(cvs) {
+  const ctx = cvs.getContext('2d');
+  ctx.fillStyle = '#060c18';
+  ctx.fillRect(0, 0, cvs.width, cvs.height);
+  ctx.strokeStyle = '#112240';
+  ctx.lineWidth = 1;
+  for (let p = 16; p < cvs.width; p += 16) {
+    ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, cvs.height); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, p); ctx.lineTo(cvs.width, p); ctx.stroke();
+  }
+}
+
+function bindBlueprintBrush(id, strokeColor) {
+  const cvs = document.getElementById(id);
+  if (!cvs) return;
+  drawBlueprintGrid(cvs);
+  let drawing = false;
+  const pt = (e) => {
+    const rect = cvs.getBoundingClientRect();
+    const cx = (e.touches ? e.touches[0].clientX : e.clientX) - rect.left;
+    const cy = (e.touches ? e.touches[0].clientY : e.clientY) - rect.top;
+    return [cx * (cvs.width / rect.width), cy * (cvs.height / rect.height)];
+  };
+  const start = (e) => {
+    e.preventDefault(); drawing = true; current3ViewLabel = '手绘三视图零件';
+    const [x, y] = pt(e);
+    const ctx = cvs.getContext('2d');
+    ctx.fillStyle = strokeColor;
+    ctx.beginPath(); ctx.arc(x, y, 7, 0, Math.PI * 2); ctx.fill();
+  };
+  const move = (e) => {
+    if (!drawing) return;
+    e.preventDefault();
+    const [x, y] = pt(e);
+    const ctx = cvs.getContext('2d');
+    ctx.fillStyle = strokeColor;
+    ctx.beginPath(); ctx.arc(x, y, 7, 0, Math.PI * 2); ctx.fill();
+  };
+  const stop = () => { drawing = false; };
+  cvs.addEventListener('mousedown', start);
+  cvs.addEventListener('mousemove', move);
+  window.addEventListener('mouseup', stop);
+  cvs.addEventListener('touchstart', start, { passive: false });
+  cvs.addEventListener('touchmove', move, { passive: false });
+  window.addEventListener('touchend', stop);
+}
+
+function clear3ViewCanvases() {
+  ['cvsFront', 'cvsTop', 'cvsSide'].forEach(id => {
+    const c = document.getElementById(id);
+    if (c) drawBlueprintGrid(c);
+  });
+  current3ViewLabel = '手绘三视图零件';
+}
+
+function load3ViewPreset(kind) {
+  const cf = document.getElementById('cvsFront'), ct = document.getElementById('cvsTop'), cs = document.getElementById('cvsSide');
+  if (!cf || !ct || !cs) return;
+  [cf, ct, cs].forEach(drawBlueprintGrid);
+  const f = cf.getContext('2d'), t = ct.getContext('2d'), s = cs.getContext('2d');
+  f.fillStyle = '#38bdf8'; t.fillStyle = '#34d399'; s.fillStyle = '#fbbf24';
+  if (kind === 'l_bracket') {
+    current3ViewLabel = 'L型机械角件支架';
+    // Front (X-Z): L profile
+    f.fillRect(20, 16, 24, 80); f.fillRect(20, 72, 72, 24);
+    // Top (X-Y): Wide flange with center slot notch
+    t.fillRect(20, 22, 72, 68);
+    // Side (Y-Z): Upright backplate + base rib
+    s.fillRect(22, 16, 68, 80);
+  } else if (kind === 'cross_flange') {
+    current3ViewLabel = '十字法兰联轴器';
+    // Symmetric 3D Steinmetz/cross mechanical coupling
+    [f, t, s].forEach(ctx => {
+      ctx.fillRect(40, 14, 32, 84);
+      ctx.fillRect(14, 40, 84, 32);
+    });
+  } else {
+    current3ViewLabel = 'T型阶梯定位插销';
+    // Front & Side: T-head + cylindrical/square shaft
+    [f, s].forEach(ctx => {
+      ctx.fillRect(18, 18, 76, 24);
+      ctx.fillRect(42, 38, 28, 58);
+    });
+    // Top: circular head
+    t.beginPath(); t.arc(56, 56, 38, 0, Math.PI * 2); t.fill();
+  }
+}
+
+function load3ViewFile(inp, canvasId) {
+  const f = inp.files && inp.files[0];
+  if (!f) return;
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    const im = new Image();
+    im.onload = () => {
+      const cvs = document.getElementById(canvasId);
+      const ctx = cvs.getContext('2d');
+      ctx.fillStyle = '#060c18';
+      ctx.fillRect(0, 0, cvs.width, cvs.height);
+      ctx.drawImage(im, 0, 0, cvs.width, cvs.height);
+      current3ViewLabel = '上传三视图CAD零件';
+    };
+    im.src = ev.target.result;
+  };
+  reader.readAsDataURL(f);
+}
+
+async function spawnFrom3Views() {
+  const btn = document.getElementById('btnCarve3View');
+  const cf = document.getElementById('cvsFront'), ct = document.getElementById('cvsTop'), cs = document.getElementById('cvsSide');
+  const spanCm = parseFloat(document.getElementById('slRgbSpan').value || '4.8');
+  btn.disabled = true; btn.textContent = '⏳ 三视图体素交集雕刻中...';
+  try {
+    const r = await fetch('/api/rgb3d/from_3views', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        front_b64: cf.toDataURL('image/png'),
+        top_b64: ct.toDataURL('image/png'),
+        side_b64: cs.toDataURL('image/png'),
+        label: current3ViewLabel,
+        span_cm: spanCm,
+      }),
+    });
+    currentLiveScene = 'bio_rover';
+    showRgb3dResult(await r.json());
+  } finally {
+    btn.disabled = false; btn.textContent = '🚀 三视图雕刻3D并空投抓取';
+  }
+}
+
+function init3ViewStudio() {
+  bindBlueprintBrush('cvsFront', '#38bdf8');
+  bindBlueprintBrush('cvsTop', '#34d399');
+  bindBlueprintBrush('cvsSide', '#fbbf24');
+  load3ViewPreset('l_bracket');
+}
+setTimeout(init3ViewStudio, 60);
 
 async function exportPointCloudPly() {
   const r = await fetch('/api/live3d/export_ply', { method: 'POST' });

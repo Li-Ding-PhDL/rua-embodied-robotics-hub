@@ -47,6 +47,13 @@ from bio_robot_spec import (
     build_bio_jepa_rover_model,
     build_exploded_joint_and_finger_model,
 )
+from rgb_to_3d_engine import (
+    build_3d_from_orthographic_3views,
+    build_3d_from_single_rgb,
+    compute_monocular_motion_parallax,
+    compute_true_stereo_rgb_sgbm,
+    make_preset_rgb_image,
+)
 from rua_agent import RUABrain, compute_canonmimic_metrics, export_rgbd_pointcloud_ply
 
 HUB_DIR = Path(__file__).resolve().parent
@@ -200,6 +207,13 @@ class Live3DEngine:
         # Bio-JEPA Cerebellum & 5-Dimension Co-Design Coordinator
         self.bio = BioRoboticsCoordinator()
         self._rover_pose = [0.0, 0.0, 0.0, 0.08, -0.06, 0.42]  # x, y, yaw, spine_lift, head_pan, head_tilt
+        self._custom_obj_boxes: list[dict[str, Any]] | None = None
+        self._custom_obj_half_z: float = 0.024
+        self._custom_obj_grasp_xy: list[float] = [0.0, 0.0]
+        self._custom_obj_label: str = ""
+        self._vision_req: dict[str, Any] | None = None
+        self._vision_res: dict[str, Any] | None = None
+        self._vision_evt = threading.Event()
 
         # Robot interactive commands
         self._walk_cmd = [0.60, 0.0, 0.0]  # vx, vy, yaw
@@ -324,6 +338,66 @@ class Live3DEngine:
         with self._cmd_lock:
             self.rua._log(f"☁️ [3D点云导出] 已生成 {res['filename']} ({res['num_points']} 三维彩色点)")
         return res
+
+    def request_rgb_3d_vision_op(self, op_name: str) -> dict[str, Any]:
+        """Thread-safely execute pure-RGB Stereo SGBM or Monocular Motion Parallax inside the OpenGL thread."""
+        self._last_client_ts = time.monotonic()
+        with self._cmd_lock:
+            if self._scene_id != "bio_rover":
+                self._pending_scene = "bio_rover"
+            self._vision_evt.clear()
+            self._vision_res = None
+            self._vision_req = {"op": op_name}
+        self._vision_evt.wait(timeout=3.5)
+        with self._cmd_lock:
+            res = self._vision_res
+            self._vision_res = None
+        if not res:
+            return {"ok": False, "message": "OpenGL 渲染线程繁忙，请重试"}
+        return res
+
+    def spawn_custom_3d_from_rgb(
+        self,
+        img_rgb: np.ndarray,
+        label: str = "三色图生成实体",
+        target_span_m: float = 0.046,
+    ) -> dict[str, Any]:
+        self._last_client_ts = time.monotonic()
+        res = build_3d_from_single_rgb(img_rgb, target_span_m=target_span_m)
+        with self._cmd_lock:
+            self._custom_obj_boxes = res["mj_boxes"]
+            self._custom_obj_half_z = float(res["half_z_m"])
+            self._custom_obj_grasp_xy = list(res.get("grasp_offset_xy", [0.0, 0.0]))
+            self._custom_obj_label = label
+            self.bio.auto_task = "cube_manip"
+            self._pending_scene = "bio_rover"
+        return res
+
+    def spawn_custom_3d_from_3views(
+        self,
+        front_rgb: np.ndarray,
+        top_rgb: np.ndarray,
+        side_rgb: np.ndarray,
+        label: str = "三视图体素零件",
+        target_span_m: float = 0.046,
+    ) -> dict[str, Any]:
+        self._last_client_ts = time.monotonic()
+        res = build_3d_from_orthographic_3views(front_rgb, top_rgb, side_rgb, target_span_m=target_span_m)
+        with self._cmd_lock:
+            self._custom_obj_boxes = res["mj_boxes"]
+            self._custom_obj_half_z = float(res["half_z_m"])
+            self._custom_obj_grasp_xy = list(res.get("grasp_offset_xy", [0.0, 0.0]))
+            self._custom_obj_label = label
+            self.bio.auto_task = "cube_manip"
+            self._pending_scene = "bio_rover"
+        return res
+
+    def clear_custom_3d_object(self) -> dict[str, Any]:
+        with self._cmd_lock:
+            self._custom_obj_boxes = None
+            self._custom_obj_label = ""
+            self._pending_scene = "bio_rover"
+        return {"ok": True, "message": "已恢复默认红黄魔方操作台"}
 
     def apply_control(self, payload: dict[str, Any]) -> dict[str, Any]:
         self._last_client_ts = time.monotonic()
@@ -875,7 +949,11 @@ class Live3DEngine:
         }
 
     def _load_bio_jepa_rover(self) -> dict[str, Any]:
-        m = build_bio_jepa_rover_model()
+        with self._cmd_lock:
+            c_boxes = list(self._custom_obj_boxes) if self._custom_obj_boxes else None
+            c_half_z = float(self._custom_obj_half_z)
+            c_label = str(self._custom_obj_label)
+        m = build_bio_jepa_rover_model(custom_obj_boxes=c_boxes, custom_obj_half_z=c_half_z)
         m.vis.global_.offwidth = max(m.vis.global_.offwidth, self.width)
         m.vis.global_.offheight = max(m.vis.global_.offheight, self.height)
         d = mujoco.MjData(m)
@@ -927,6 +1005,10 @@ class Live3DEngine:
             "pad_gids": [int(m.geom(f"arm_sh_pad_{fn}").id) for fn in ("thumb", "index", "middle", "ring", "little")],
             "touch_sids": [int(m.sensor(f"sens_touch_{fn}").adr[0]) for fn in ("thumb", "index", "middle", "ring", "little")],
             "tendon_sids": [int(m.sensor(f"sens_tendon_{tc}").adr[0]) for tc in ("FFJ0", "MFJ0", "RFJ0", "LFJ0")],
+            "has_custom_obj": bool(c_boxes),
+            "custom_half_z": c_half_z,
+            "custom_grasp_xy": list(self._custom_obj_grasp_xy),
+            "custom_label": c_label,
             "sim_t": 0.0,
             "prev_vel": 0.0,
             "prev_acc": 0.0,
@@ -978,47 +1060,68 @@ class Live3DEngine:
         eye_cam = mujoco.MjvCamera()
         fovy_deg = float(m.vis.global_.fovy) if float(m.vis.global_.fovy) > 10 else 45.0
 
-        if kind in ("unitree", "quadruped"):
-            # First-person head/nose camera mounted on robot, looking along heading yaw
-            px, py, pz = float(d.qpos[0]), float(d.qpos[1]), float(d.qpos[2])
-            qw, qx, qy, qz = float(d.qpos[3]), float(d.qpos[4]), float(d.qpos[5]), float(d.qpos[6])
-            yaw_rad = math.atan2(2.0 * (qw * qz + qx * qy), 1.0 - 2.0 * (qy * qy + qz * qz))
-            if kind == "quadruped":
-                head_z = pz + 0.10
-                look_dist = 1.9
-                elev_deg = -7.0
-            else:
-                head_z = pz + (0.48 if st.get("robot") == "g1" else 0.68)
-                look_dist = 2.2
-                elev_deg = -10.0
-            eye_cam.type = mujoco.mjtCamera.mjCAMERA_FREE
-            eye_cam.lookat[:] = [
-                px + math.cos(yaw_rad) * look_dist,
-                py + math.sin(yaw_rad) * look_dist,
-                head_z - 0.20,
-            ]
-            eye_cam.distance = look_dist
-            eye_cam.azimuth = math.degrees(yaw_rad)
-            eye_cam.elevation = elev_deg
-        else:
-            if kind == "bio_rover":
-                with self.bio.lock:
-                    cam_name = self.bio.active_camera
-            elif kind == "aloha":
-                cam_name = "overhead_cam"
-            else:
-                cam_name = "eye_cam"
-            cam_id = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_CAMERA, cam_name)
-            if cam_id >= 0:
-                eye_cam.type = mujoco.mjtCamera.mjCAMERA_FIXED
-                eye_cam.fixedcamid = cam_id
-                fovy_deg = float(m.cam_fovy[cam_id]) if float(m.cam_fovy[cam_id]) > 5 else 48.0
+        pure_rgb_sgbm_mode = kind == "bio_rover" and self.bio.active_camera == "pure_rgb_sgbm"
+        if pure_rgb_sgbm_mode:
+            cid_l = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_CAMERA, "eye_cam_left")
+            cid_r = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_CAMERA, "eye_cam_right")
+            fovy_deg = float(m.cam_fovy[cid_l]) if cid_l >= 0 else 52.0
+            eye_cam.type = mujoco.mjtCamera.mjCAMERA_FIXED
+            eye_cam.fixedcamid = cid_l
+            eye_renderer.update_scene(d, camera=eye_cam)
+            rgb = eye_renderer.render().copy()
+            eye_cam.fixedcamid = cid_r
+            eye_renderer.update_scene(d, camera=eye_cam)
+            rgb_r = eye_renderer.render().copy()
 
-        eye_renderer.update_scene(d, camera=eye_cam)
-        rgb = eye_renderer.render().copy()
-        eye_renderer.enable_depth_rendering()
-        depth_m = eye_renderer.render().copy()
-        eye_renderer.disable_depth_rendering()
+            # Compute metric depth 100% from Left & Right RGB three-color disparity (ZERO simulator depth buffer!)
+            h_s, w_s = rgb.shape[:2]
+            f_px_s = (h_s * 0.5) / math.tan(math.radians(fovy_deg * 0.5))
+            clahe = cv2.createCLAHE(clipLimit=2.2, tileGridSize=(8, 8))
+            gl = clahe.apply(cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY))
+            gr = clahe.apply(cv2.cvtColor(rgb_r, cv2.COLOR_RGB2GRAY))
+            sgbm = cv2.StereoSGBM_create(
+                minDisparity=1, numDisparities=64, blockSize=5, P1=200, P2=800,
+                disp12MaxDiff=2, uniquenessRatio=8, speckleWindowSize=40, speckleRange=2,
+                mode=cv2.STEREO_SGBM_MODE_SGBM_3WAY,
+            )
+            disp = sgbm.compute(gl, gr).astype(np.float32) / 16.0
+            valid_d = (disp > 1.2) & (np.arange(w_s)[None, :] >= 64)
+            depth_m = np.full((h_s, w_s), 5.0, dtype=np.float32)
+            depth_m[valid_d] = np.clip((f_px_s * 0.096) / disp[valid_d], 0.22, 4.5)
+        else:
+            if kind in ("unitree", "quadruped"):
+                px, py, pz = float(d.qpos[0]), float(d.qpos[1]), float(d.qpos[2])
+                qw, qx, qy, qz = float(d.qpos[3]), float(d.qpos[4]), float(d.qpos[5]), float(d.qpos[6])
+                yaw_rad = math.atan2(2.0 * (qw * qz + qx * qy), 1.0 - 2.0 * (qy * qy + qz * qz))
+                if kind == "quadruped":
+                    head_z, look_dist, elev_deg = pz + 0.10, 1.9, -7.0
+                else:
+                    head_z = pz + (0.48 if st.get("robot") == "g1" else 0.68)
+                    look_dist, elev_deg = 2.2, -10.0
+                eye_cam.type = mujoco.mjtCamera.mjCAMERA_FREE
+                eye_cam.lookat[:] = [px + math.cos(yaw_rad) * look_dist, py + math.sin(yaw_rad) * look_dist, head_z - 0.20]
+                eye_cam.distance = look_dist
+                eye_cam.azimuth = math.degrees(yaw_rad)
+                eye_cam.elevation = elev_deg
+            else:
+                if kind == "bio_rover":
+                    with self.bio.lock:
+                        cam_name = self.bio.active_camera
+                elif kind == "aloha":
+                    cam_name = "overhead_cam"
+                else:
+                    cam_name = "eye_cam"
+                cam_id = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_CAMERA, cam_name)
+                if cam_id >= 0:
+                    eye_cam.type = mujoco.mjtCamera.mjCAMERA_FIXED
+                    eye_cam.fixedcamid = cam_id
+                    fovy_deg = float(m.cam_fovy[cam_id]) if float(m.cam_fovy[cam_id]) > 5 else 48.0
+
+            eye_renderer.update_scene(d, camera=eye_cam)
+            rgb = eye_renderer.render().copy()
+            eye_renderer.enable_depth_rendering()
+            depth_m = eye_renderer.render().copy()
+            eye_renderer.disable_depth_rendering()
 
         with self._lock:
             self._last_eye_rgb = rgb
@@ -1100,8 +1203,13 @@ class Live3DEngine:
                 st["avoid_steer_vy"] *= 0.65
                 st["avoid_steer_yaw"] *= 0.65
 
-        draw.rectangle([4, 4, 174, 20], fill=(15, 23, 42))
-        cam_tag = "手眼腕部近景" if (kind == "bio_rover" and self.bio.active_camera == "wrist_cam") else "第一视角双目"
+        draw.rectangle([4, 4, 198, 20], fill=(15, 23, 42))
+        if pure_rgb_sgbm_mode:
+            cam_tag = "纯RGB左眼三色图(无深度挂)"
+        elif kind == "bio_rover" and self.bio.active_camera == "wrist_cam":
+            cam_tag = "手眼腕部近景"
+        else:
+            cam_tag = "第一视角双目"
         draw.text((8, 5), f"{cam_tag} ({len(detected_objs)}目标)", fill=(224, 242, 254), font=font)
 
         if kind == "bio_rover" and self.bio.faults.get("visual_occlusion"):
@@ -1118,8 +1226,9 @@ class Live3DEngine:
         heat_rgb = cv2.cvtColor(heat_bgr, cv2.COLOR_BGR2RGB)
         pil_heat = Image.fromarray(heat_rgb)
         dh = ImageDraw.Draw(pil_heat)
-        dh.rectangle([4, 4, 188, 20], fill=(15, 23, 42))
-        dh.text((8, 5), f"双目深度热力图 | 最近:{min_d:.2f}m", fill=(254, 240, 138), font=font)
+        dh.rectangle([4, 4, 212, 20], fill=(15, 23, 42))
+        depth_lbl = f"纯RGB视差SGBM深度|最近:{min_d:.2f}m" if pure_rgb_sgbm_mode else f"双目深度热力图 | 最近:{min_d:.2f}m"
+        dh.text((8, 5), depth_lbl, fill=(254, 240, 138), font=font)
 
         # Side-by-side dual RGB-D strip (640 x 180)
         combo = np.hstack([np.array(pil_rgb, dtype=np.uint8), np.array(pil_heat, dtype=np.uint8)])
@@ -1160,14 +1269,20 @@ class Live3DEngine:
         tau_cyc = (st["sim_t"] % cyc_T) / cyc_T
         alpha_fn = min_jerk_alpha if profile_mode == "min_jerk" else step_trap_alpha
 
-        cube_pos = d.body("bio_cube").xpos.copy()
+        has_custom = bool(st.get("has_custom_obj"))
+        primary_bname = "custom_rgb_obj" if has_custom else "bio_cube"
+        primary_jname = "custom_rgb_jnt" if has_custom else "bio_cube_jnt"
+        primary_z0 = round(0.643 + float(st.get("custom_half_z", 0.022)), 4) if has_custom else 0.665
+        primary_lbl = st.get("custom_label") or ("三色图3D实体" if has_custom else "魔方")
+
+        cube_pos = d.body(primary_bname).xpos.copy()
         pen_pos = d.body("bio_pen").xpos.copy()
         sph_pos = d.body("bio_sphere").xpos.copy()
         # Safeguard fallen objects back onto workbench automatically
         if cube_pos[2] < 0.42:
-            d.joint("bio_cube_jnt").qpos[:7] = [0.61, 0.02, 0.665, 1, 0, 0, 0]
-            d.joint("bio_cube_jnt").qvel[:] = 0.0
-            cube_pos = np.array([0.61, 0.02, 0.665])
+            d.joint(primary_jname).qpos[:7] = [0.61, 0.02, primary_z0, 1, 0, 0, 0]
+            d.joint(primary_jname).qvel[:] = 0.0
+            cube_pos = np.array([0.61, 0.02, primary_z0])
         if pen_pos[2] < 0.42:
             d.joint("bio_pen_jnt").qpos[:7] = [0.60, -0.10, 0.690, 1, 0, 0, 0]
             d.joint("bio_pen_jnt").qvel[:] = 0.0
@@ -1182,20 +1297,20 @@ class Live3DEngine:
         hand_open[2] = 0.95
         wrist_roll_offset = 0.0
 
-        # Reset table objects cleanly at the start of each 7.0s demonstration cycle so repeated loops stay crisp
+        # Reset table objects cleanly at the start of each demonstration cycle so repeated loops stay crisp
         prev_cyc = int(st.get("prev_cyc_idx", -1))
         cur_cyc_idx = int(st["sim_t"] // cyc_T)
         if task_mode != "manual_pose" and cur_cyc_idx != prev_cyc:
             st["prev_cyc_idx"] = cur_cyc_idx
             if cur_cyc_idx > 0:
-                d.joint("bio_cube_jnt").qpos[:7] = [0.61, 0.02, 0.665, 1, 0, 0, 0]
-                d.joint("bio_cube_jnt").qvel[:] = 0.0
+                d.joint(primary_jname).qpos[:7] = [0.61, 0.02, primary_z0, 1, 0, 0, 0]
+                d.joint(primary_jname).qvel[:] = 0.0
                 d.joint("bio_pen_jnt").qpos[:7] = [0.60, -0.10, 0.690, 1, 0, 0, 0]
                 d.joint("bio_pen_jnt").qvel[:] = 0.0
                 d.joint("bio_sphere_jnt").qpos[:7] = [0.61, 0.16, 0.662, 1, 0, 0, 0]
                 d.joint("bio_sphere_jnt").qvel[:] = 0.0
                 mujoco.mj_forward(m, d)
-                cube_pos = d.body("bio_cube").xpos.copy()
+                cube_pos = d.body(primary_bname).xpos.copy()
                 pen_pos = d.body("bio_pen").xpos.copy()
                 sph_pos = d.body("bio_sphere").xpos.copy()
 
@@ -1255,19 +1370,20 @@ class Live3DEngine:
                 target_xyz = s_base + np.array([-0.005, -0.006, 0.030])
                 hand_cmd = hand_goal + s * (hand_open - hand_goal)
                 phase_label = "轻放球体归位"
-        else:  # Default: cube_manip (Palm-caging 5-finger lift + mid-air finger gait & wrist rotation)
+        else:  # Default: cube_manip (Palm-caging 5-finger lift of bio_cube OR newly spawned RGB/3View 3D solid!)
             hand_goal = self.bio.compute_target_hand_ctrl()
-            c_base = np.array([0.61, 0.02, 0.665])
+            g_xy = st.get("custom_grasp_xy", [0.0, 0.0]) if has_custom else [0.0, 0.0]
+            c_base = np.array([0.61 + float(g_xy[0]), 0.02 + float(g_xy[1]), primary_z0])
             if tau_cyc < 0.20:
                 s, close_ds, close_d3s = alpha_fn(tau_cyc / 0.20)
                 target_xyz = c_base + np.array([-0.005, -0.055 * (1.0 - s) - 0.006 * s, 0.022])
                 hand_cmd = hand_open.copy()
-                phase_label = "五指张开侧向贴近魔方"
+                phase_label = f"五指张开侧向贴近{primary_lbl}"
             elif tau_cyc < 0.40:
                 s, close_ds, close_d3s = alpha_fn((tau_cyc - 0.20) / 0.20)
                 target_xyz = c_base + np.array([-0.005, -0.006, 0.022])
                 hand_cmd = hand_open + s * (hand_goal - hand_open)
-                phase_label = "最小急动度五指对掌锁紧"
+                phase_label = f"最小急动度五指锁紧{primary_lbl}"
             elif tau_cyc < 0.80:
                 s, close_ds, close_d3s = alpha_fn((tau_cyc - 0.40) / 0.40)
                 lift_h = 0.13 * math.sin(math.pi * min(1.0, s * 1.35))
@@ -1277,12 +1393,12 @@ class Live3DEngine:
                 hand_cmd[7] = float(np.clip(hand_cmd[7] + 0.14 * gait_w, -0.34, 0.34))
                 hand_cmd[13] = float(np.clip(hand_cmd[13] - 0.14 * gait_w, -0.34, 0.34))
                 wrist_roll_offset = 0.22 * math.sin(2.0 * math.pi * s)
-                phase_label = f"悬空五指协同拨转 (抬高+{int((d.body('bio_cube').xpos[2]-0.664)*100)}cm)"
+                phase_label = f"悬空五指抓举{primary_lbl} (+{max(0, int((d.body(primary_bname).xpos[2]-primary_z0)*100))}cm)"
             else:
                 s, close_ds, close_d3s = alpha_fn((tau_cyc - 0.80) / 0.20)
                 target_xyz = c_base + np.array([-0.005, -0.006, 0.032])
                 hand_cmd = hand_goal + s * (hand_open - hand_goal)
-                phase_label = "平稳放置释放"
+                phase_label = f"平稳放置释放{primary_lbl}"
 
         # Fault 4: Visual Self-Occlusion without Bio-JEPA Multimodal Fusion -> severe target drift
         if faults["visual_occlusion"] and not fixes["visual_occlusion"]:
@@ -1973,6 +2089,52 @@ class Live3DEngine:
                 jpg = buf.getvalue()
 
                 tick_idx += 1
+                # Handle synchronous Pure-RGB Stereo SGBM & Monocular Head-Peering Motion Parallax requests inside OpenGL thread
+                with self._cmd_lock:
+                    vreq = self._vision_req
+                    self._vision_req = None
+                if vreq is not None and st.get("kind") == "bio_rover":
+                    try:
+                        m_v, d_v = st["model"], st["data"]
+                        vc = mujoco.MjvCamera()
+                        vc.type = mujoco.mjtCamera.mjCAMERA_FIXED
+                        cid_l = mujoco.mj_name2id(m_v, mujoco.mjtObj.mjOBJ_CAMERA, "eye_cam_left")
+                        cid_r = mujoco.mj_name2id(m_v, mujoco.mjtObj.mjOBJ_CAMERA, "eye_cam_right")
+                        fv = float(m_v.cam_fovy[cid_l]) if cid_l >= 0 else 52.0
+                        if vreq.get("op") == "stereo_sgbm":
+                            vc.fixedcamid = cid_l
+                            eye_renderer.update_scene(d_v, camera=vc)
+                            rl = eye_renderer.render().copy()
+                            eye_renderer.enable_depth_rendering()
+                            gtd = eye_renderer.render().copy()
+                            eye_renderer.disable_depth_rendering()
+                            vc.fixedcamid = cid_r
+                            eye_renderer.update_scene(d_v, camera=vc)
+                            rr = eye_renderer.render().copy()
+                            vres = compute_true_stereo_rgb_sgbm(rl, rr, fovy_deg=fv, baseline_m=0.096, gt_depth_left=gtd)
+                        else:  # motion_parallax using ONLY single camera eye_cam_left + 45mm neck lateral peering shift!
+                            vc.fixedcamid = cid_l
+                            eye_renderer.update_scene(d_v, camera=vc)
+                            r_p1 = eye_renderer.render().copy()
+                            eye_renderer.enable_depth_rendering()
+                            gtd_p1 = eye_renderer.render().copy()
+                            eye_renderer.disable_depth_rendering()
+                            cam_y_orig = float(m_v.cam_pos[cid_l, 1])
+                            try:
+                                m_v.cam_pos[cid_l, 1] = cam_y_orig - 0.045
+                                mujoco.mj_forward(m_v, d_v)
+                                eye_renderer.update_scene(d_v, camera=vc)
+                                r_p2 = eye_renderer.render().copy()
+                            finally:
+                                m_v.cam_pos[cid_l, 1] = cam_y_orig
+                                mujoco.mj_forward(m_v, d_v)
+                            vres = compute_monocular_motion_parallax(r_p1, r_p2, shift_baseline_m=0.045, fovy_deg=fv, gt_depth=gtd_p1)
+                    except Exception as vexc:
+                        vres = {"ok": False, "message": str(vexc)}
+                    with self._cmd_lock:
+                        self._vision_res = vres
+                        self._vision_evt.set()
+
                 # Render onboard RGB-D perception stream every 2nd frame (~12.5 FPS) to keep GPU light & snappy
                 if tick_idx % 2 == 1 or self._latest_eye_jpeg is None:
                     eye_jpg, eye_info = self._render_robot_rgbd_eye(eye_renderer, st)

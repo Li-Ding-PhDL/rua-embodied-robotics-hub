@@ -25,6 +25,8 @@ ENV/
 *.log
 00_统一整合工作台/outputs/_viewers/
 00_统一整合工作台/outputs/bio_jepa_18m_sadl.pt
+00_统一整合工作台/outputs/generated_3d/*.stl
+00_统一整合工作台/outputs/pointclouds/*.ply
 
 # OS metadata
 Thumbs.db
