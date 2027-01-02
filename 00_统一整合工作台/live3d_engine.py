@@ -55,6 +55,7 @@ from rgb_to_3d_engine import (
     make_preset_rgb_image,
 )
 from rua_agent import RUABrain, compute_canonmimic_metrics, export_rgbd_pointcloud_ply
+from universal_robot_anatomy import RobotAnatomyRuntime, inject_internal_anatomy
 
 HUB_DIR = Path(__file__).resolve().parent
 ROOT_DIR = HUB_DIR.parent
@@ -236,6 +237,8 @@ class Live3DEngine:
         self._last_eye_depth: np.ndarray | None = None
         self._last_eye_fovy: float = 48.0
         self._last_franka_objs: dict[str, np.ndarray] = {}
+        self._active_anatomy: RobotAnatomyRuntime | None = None
+        self._pending_anatomy_cmds: list[dict[str, Any]] = []
 
         # Runtime frame + RGB-D eye frame + telemetry
         self._latest_jpeg: bytes | None = None
@@ -278,6 +281,26 @@ class Live3DEngine:
         self._last_client_ts = time.monotonic()
         with self._lock:
             return dict(self._telemetry)
+
+    def get_anatomy_catalog(self) -> dict[str, Any]:
+        self._last_client_ts = time.monotonic()
+        with self._lock:
+            anat = self._active_anatomy
+            if anat is None:
+                return {"scene_id": self._scene_id, "total_parts": 0, "parts": []}
+            return anat.get_catalog_payload()
+
+    def apply_anatomy_command(self, cmd: dict[str, Any]) -> dict[str, Any]:
+        self._last_client_ts = time.monotonic()
+        if "scene" in cmd and str(cmd["scene"]) in self.VALID_SCENES:
+            with self._cmd_lock:
+                if str(cmd["scene"]) != self._scene_id:
+                    self._pending_scene = str(cmd["scene"])
+        with self._cmd_lock:
+            self._pending_anatomy_cmds.append(dict(cmd))
+        # Give _run_loop up to ~90ms to apply & return fresh catalog
+        time.sleep(0.085)
+        return self.get_anatomy_catalog()
 
     def list_episodes(self) -> list[dict[str, Any]]:
         out = []
@@ -617,7 +640,9 @@ class Live3DEngine:
         prev_cwd = os.getcwd()
         try:
             os.chdir(str(xml_full.parent))
-            m = mujoco.MjModel.from_xml_string(aug_xml)
+            sp = mujoco.MjSpec.from_string(aug_xml)
+            anat_bps = inject_internal_anatomy(sp, robot)
+            m = sp.compile()
         finally:
             os.chdir(prev_cwd)
 
@@ -628,18 +653,23 @@ class Live3DEngine:
         policy = torch.jit.load(io.BytesIO(policy_full.read_bytes()), map_location="cpu").eval()
 
         titles = {
-            "g1": "宇树 G1 人形机器人（真 3D 步态 + 头部双目测距绕障）",
-            "h1": "宇树 H1 全尺寸人形（真 3D 步态 + 头部双目测距绕障）",
-            "h1_2": "宇树 H1-2 新一代人形（真 3D 步态 + 头部双目测距绕障）",
+            "g1": "宇树 G1 人形机器人（真 3D 步态 + 内部 QDD 关节解剖拆装）",
+            "h1": "宇树 H1 全尺寸人形（真 3D 步态 + 内部 QDD 关节解剖拆装）",
+            "h1_2": "宇树 H1-2 新一代人形（真 3D 步态 + 全身电机与灵巧手解剖拆装）",
         }
         num_actions = int(cfg["num_actions"])
         default_angles = np.array(cfg["default_angles"], dtype=np.float32)
+        if d.qpos.shape[0] >= 7 + num_actions:
+            d.qpos[7 : 7 + num_actions] = default_angles
+        mujoco.mj_forward(m, d)
+        anatomy = RobotAnatomyRuntime(robot, m, anat_bps)
         return {
             "kind": "unitree",
             "robot": robot,
             "title": titles.get(robot, f"宇树 {robot.upper()} 人形机器人"),
             "model": m,
             "data": d,
+            "anatomy": anatomy,
             "policy": policy,
             "cfg": cfg,
             "kps": np.array(cfg["kps"], dtype=np.float32),
@@ -715,7 +745,9 @@ class Live3DEngine:
         prev_cwd = os.getcwd()
         try:
             os.chdir(str(panda_xml.parent))
-            m = mujoco.MjModel.from_xml_path(wrapper_xml.name)
+            sp = mujoco.MjSpec.from_file(wrapper_xml.name)
+            anat_bps = inject_internal_anatomy(sp, "franka")
+            m = sp.compile()
         finally:
             os.chdir(prev_cwd)
 
@@ -728,6 +760,7 @@ class Live3DEngine:
         if m.nu >= 8:
             d.ctrl[7] = 255.0
         mujoco.mj_forward(m, d)
+        anatomy = RobotAnatomyRuntime("franka", m, anat_bps)
 
         hand_id = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, "hand")
         if hand_id < 0:
@@ -751,9 +784,10 @@ class Live3DEngine:
         }
         return {
             "kind": "franka",
-            "title": "Franka 7轴机械臂（Lento 五原语敲键盘 HELLO + 多目标双目抓取）",
+            "title": "Franka 7轴力控机械臂（内部谐波+关节扭矩传感器解剖拆装 & Lento敲键抓取）",
             "model": m,
             "data": d,
+            "anatomy": anatomy,
             "q_target": q_home[:7].copy(),
             "hand_id": hand_id,
             "mocap_id": mocap_id,
@@ -770,13 +804,16 @@ class Live3DEngine:
         }
 
     def _load_cartpole_ppo(self) -> dict[str, Any]:
-        m = mujoco.MjModel.from_xml_string(CARTPOLE_LIVE_XML)
+        sp = mujoco.MjSpec.from_string(CARTPOLE_LIVE_XML)
+        anat_bps = inject_internal_anatomy(sp, "cartpole_ppo")
+        m = sp.compile()
         m.vis.global_.offwidth = max(m.vis.global_.offwidth, self.width)
         m.vis.global_.offheight = max(m.vis.global_.offheight, self.height)
         d = mujoco.MjData(m)
         d.qpos[0] = 0.05
         d.qpos[1] = 0.08
         mujoco.mj_forward(m, d)
+        anatomy = RobotAnatomyRuntime("cartpole_ppo", m, anat_bps)
 
         ac = _CartPoleActorCritic()
         ckpt = OUTPUTS_DIR / "ppo_mujoco_policy.pt"
@@ -787,9 +824,10 @@ class Live3DEngine:
         ac.eval()
         return {
             "kind": "cartpole",
-            "title": f"PPO 强化学习 3D 倒立摆实时救稳（{'已加载 249.9/250 实训权重' if loaded else '未加载权重'}）",
+            "title": f"PPO 强化学习 3D 倒立摆（导轨滑车内部伺服/编码器解剖拆装 · {'已加载 249.9/250 权重' if loaded else '未加载权重'}）",
             "model": m,
             "data": d,
+            "anatomy": anatomy,
             "policy": ac,
             "sim_t": 0.0,
             "ep_steps": 0,
@@ -842,7 +880,9 @@ class Live3DEngine:
         prev_cwd = os.getcwd()
         try:
             os.chdir(str(dog_xml.parent))
-            m = mujoco.MjModel.from_xml_string(raw_xml)
+            sp = mujoco.MjSpec.from_string(raw_xml)
+            anat_bps = inject_internal_anatomy(sp, "go2")
+            m = sp.compile()
         finally:
             os.chdir(prev_cwd)
 
@@ -854,6 +894,7 @@ class Live3DEngine:
         d.qpos[3:7] = [1.0, 0.0, 0.0, 0.0]
         d.qpos[7:19] = q_stand
         mujoco.mj_forward(m, d)
+        anatomy = RobotAnatomyRuntime("go2", m, anat_bps)
 
         # Detect joint leg ordering (Go2 Menagerie starts FL, FR, RL, RR vs Go1 mjlab starts FR, FL, RR, RL)
         j0_name = mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_JOINT, 1) or ""
@@ -870,6 +911,7 @@ class Live3DEngine:
             "title": dog_label,
             "model": m,
             "data": d,
+            "anatomy": anatomy,
             "q_stand": q_stand,
             "leg_meta": leg_meta,
             "kp": np.array([58.0, 62.0, 68.0] * 4, dtype=np.float64),
@@ -914,7 +956,9 @@ class Live3DEngine:
         prev_cwd = os.getcwd()
         try:
             os.chdir(str(aloha_scene.parent))
-            m = mujoco.MjModel.from_xml_path(tmp_scene.name)
+            sp = mujoco.MjSpec.from_file(tmp_scene.name)
+            anat_bps = inject_internal_anatomy(sp, "aloha")
+            m = sp.compile()
         finally:
             os.chdir(prev_cwd)
 
@@ -926,6 +970,7 @@ class Live3DEngine:
         d.ctrl[:7] = [0.0, -0.96, 1.16, 0.0, -0.30, 0.0, 0.037]
         d.ctrl[7:14] = [0.0, -0.96, 1.16, 0.0, -0.30, 0.0, 0.037]
         mujoco.mj_forward(m, d)
+        anatomy = RobotAnatomyRuntime("aloha", m, anat_bps)
 
         site_l = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_SITE, "left/gripper")
         site_r = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_SITE, "right/gripper")
@@ -933,9 +978,10 @@ class Live3DEngine:
         yr_bid = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, "yellow_r")
         return {
             "kind": "aloha",
-            "title": "ALOHA 14-DOF 双臂协同工作站（RUA-R1 双臂并行归集黄块入绿盘 + 顶置 D405 双目）",
+            "title": "ALOHA 14-DOF 双臂协同工作站（Dynamixel 四级齿轮内部解剖拆装 + RUA-R1 双臂归集）",
             "model": m,
             "data": d,
+            "anatomy": anatomy,
             "site_l": site_l,
             "site_r": site_r,
             "qadr_l": int(m.jnt_qposadr[m.body_jntadr[yl_bid]]),
@@ -953,7 +999,7 @@ class Live3DEngine:
             c_boxes = list(self._custom_obj_boxes) if self._custom_obj_boxes else None
             c_half_z = float(self._custom_obj_half_z)
             c_label = str(self._custom_obj_label)
-        m = build_bio_jepa_rover_model(custom_obj_boxes=c_boxes, custom_obj_half_z=c_half_z)
+        m, anat_bps = build_bio_jepa_rover_model(custom_obj_boxes=c_boxes, custom_obj_half_z=c_half_z, inject_anatomy=True)
         m.vis.global_.offwidth = max(m.vis.global_.offwidth, self.width)
         m.vis.global_.offheight = max(m.vis.global_.offheight, self.height)
         d = mujoco.MjData(m)
@@ -991,11 +1037,13 @@ class Live3DEngine:
             d.ctrl[aid] = hval
 
         mujoco.mj_forward(m, d)
+        anatomy = RobotAnatomyRuntime("bio_rover", m, anat_bps)
         return {
             "kind": "bio_rover",
-            "title": "自研仿生轮臂五指灵巧机器人 Bio-JEPA-Rover v1（24-DOF 肌腱耦合手 + 五指触觉 + 18M Bio-JEPA 小脑）",
+            "title": "自研仿生轮臂五指机器人 Bio-JEPA-Rover v1（全机内部电机/丝杠/肌腱绞盘逐件拆装 + 18M Bio-JEPA）",
             "model": m,
             "data": d,
+            "anatomy": anatomy,
             "arm_dof_idx": [int(m.joint(jn).dofadr[0]) for jn in arm_jnames],
             "arm_q_idx": [int(m.joint(jn).qposadr[0]) for jn in arm_jnames],
             "arm_act_ids": [int(m.actuator(an).id) for an in arm_anames],
@@ -1022,11 +1070,13 @@ class Live3DEngine:
         m.vis.global_.offheight = max(m.vis.global_.offheight, self.height)
         d = mujoco.MjData(m)
         mujoco.mj_forward(m, d)
+        anatomy = RobotAnatomyRuntime("bio_exploded_cad", m, {})
         return {
             "kind": "bio_exploded_cad",
             "title": "螺丝级谐波关节模组 + 三指节仿生肌腱手指 3D 爆炸装配台（8×M3×12 对角十字工序 & Dyneema 滑轮走线）",
             "model": m,
             "data": d,
+            "anatomy": anatomy,
             "anim_t": 0.0,
             "track_body": -1,
         }
@@ -2035,6 +2085,8 @@ class Live3DEngine:
                         eye_renderer = None
                     st = self._build_scene(switch_to)
                     self._scene_id = switch_to
+                    with self._lock:
+                        self._active_anatomy = st.get("anatomy")
                     renderer = mujoco.Renderer(st["model"], height=self.height, width=self.width)
                     eye_renderer = mujoco.Renderer(st["model"], height=self.eye_h, width=self.eye_w)
                 except Exception as exc:
@@ -2055,17 +2107,63 @@ class Live3DEngine:
                     renderer.close()
                     eye_renderer.close()
                     st = self._build_scene(self._scene_id)
+                    with self._lock:
+                        self._active_anatomy = st.get("anatomy")
                     renderer = mujoco.Renderer(st["model"], height=self.height, width=self.width)
                     eye_renderer = mujoco.Renderer(st["model"], height=self.eye_h, width=self.eye_w)
                 except Exception:
                     pass
 
+            anat: RobotAnatomyRuntime | None = st.get("anatomy")
+            with self._cmd_lock:
+                acmds = list(self._pending_anatomy_cmds)
+                self._pending_anatomy_cmds.clear()
+            if anat is not None and acmds:
+                for ac in acmds:
+                    act_res = anat.apply_command(ac)
+                    fpid = act_res.get("focus_part_id")
+                    if ac.get("assemble_all"):
+                        with self._cmd_lock:
+                            self._reset_camera_defaults(self._scene_id)
+                    elif ac.get("disassemble_all") or ("global_explode" in ac and float(ac["global_explode"]) > 0.25):
+                        with self._cmd_lock:
+                            self._reset_camera_defaults(self._scene_id)
+                            self._cam_dist *= 1.26
+                            self._cam_pan_override = True
+                    elif fpid:
+                        fxyz = anat.get_part_world_center(st["data"], fpid)
+                        if fxyz is not None:
+                            with self._cmd_lock:
+                                self._cam_pan_override = True
+                                self._cam_lookat = fxyz
+                                self._cam_dist = anat.get_recommended_zoom_dist(fpid)
+
             stats: dict[str, str] = {}
-            if not paused:
+            freeze_for_anatomy = bool(anat is not None and anat.stand_freeze and st.get("kind") != "bio_exploded_cad")
+            if not paused and not freeze_for_anatomy:
                 try:
                     stats = self._step_scene(st, do_push, do_shuffle)
                 except Exception as exc:
                     stats = {"状态": f"步进异常: {exc}"}
+
+            if anat is not None:
+                cs_busy = bool(st.get("kind") == "bio_exploded_cad" and self.bio.cross_star_animating)
+                if not cs_busy:
+                    assembled_pct, wiz_xyz = anat.step_visual_transforms(st["data"], dt=0.04)
+                    if wiz_xyz is not None:
+                        with self._cmd_lock:
+                            self._cam_pan_override = True
+                            self._cam_lookat = wiz_xyz
+                    if freeze_for_anatomy:
+                        sel_p = anat.parts_by_id.get(anat.selected_part_id or "")
+                        sel_lbl = sel_p.name if sel_p else "点击右侧任意零件可单独拆装与镜头对焦"
+                        dis_cnt = sum(1 for p in anat.parts if p.target_t > 0.5)
+                        stats = {
+                            "拆装工作台": "🛠️ 静态立姿逐件拆装模式",
+                            "整机装配进度": f"{assembled_pct}% (已拆出 {dis_cnt}/{len(anat.parts)} 件)",
+                            "外壳 X-Ray 透视": f"{int(anat.xray_ratio * 100)}%",
+                            "当前检视零件": sel_lbl,
+                        }
 
             with self._cmd_lock:
                 cam.azimuth = self._cam_azim
@@ -2190,6 +2288,7 @@ class Live3DEngine:
                         "eye": eye_info,
                         "rua": rua_stat,
                         "bio": self.bio.get_studio_snapshot(),
+                        "anatomy": anat.get_light_telemetry() if anat is not None else {},
                         "stats": stats,
                     }
             except Exception as exc:

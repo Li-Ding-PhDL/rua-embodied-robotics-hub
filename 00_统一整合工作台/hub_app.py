@@ -310,6 +310,16 @@ def api_rgb3d_clear_custom() -> dict[str, Any]:
     return get_live3d_engine().clear_custom_3d_object()
 
 
+@app.get("/api/anatomy/catalog")
+def api_anatomy_catalog() -> dict[str, Any]:
+    return get_live3d_engine().get_anatomy_catalog()
+
+
+@app.post("/api/anatomy/control")
+def api_anatomy_control(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    return get_live3d_engine().apply_anatomy_command(payload)
+
+
 @app.get("/api/live3d/episodes")
 def api_live3d_episodes() -> dict[str, Any]:
     eng = get_live3d_engine()
@@ -663,19 +673,16 @@ HTML_STUDIO = r"""<!DOCTYPE html>
   <!-- LEFT: Persistent Live 3D Engineering Viewport + Real-Time Oscilloscopes -->
   <div class="stage-col">
     <div class="mode-bar">
-      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-        <button id="scene_bio_rover" class="active" onclick="switchScene('bio_rover')">🦾 自研仿生轮臂五指整机 (Bio-JEPA-Rover)</button>
-        <button id="scene_bio_exploded_cad" onclick="switchScene('bio_exploded_cad')">🔩 螺丝级谐波关节+肌腱手指 3D 爆炸台</button>
-        <select id="baselineSelect" onchange="if(this.value)switchScene(this.value)" title="切换到参考对比机器人本体">
-          <option value="">🔁 对比参考机器人本体...</option>
-          <option value="g1">宇树 Unitree G1 双足人形</option>
-          <option value="h1">宇树 Unitree H1 全尺寸人形</option>
-          <option value="h1_2">宇树 Unitree H1-2 二代人形</option>
-          <option value="go2">宇树 Unitree Go2 四足机器狗</option>
-          <option value="aloha">DeepMind ALOHA 14-DOF 双臂</option>
-          <option value="franka">Franka 7轴 + 3D实体敲键</option>
-          <option value="cartpole_ppo">PPO 神经网络倒立摆</option>
-        </select>
+      <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;" id="robotSceneBar">
+        <button id="scene_bio_rover" class="mini active" onclick="switchScene('bio_rover')">🦾 自研Bio-Rover整机</button>
+        <button id="scene_g1" class="mini" onclick="switchScene('g1')">🤖 宇树G1人形</button>
+        <button id="scene_h1" class="mini" onclick="switchScene('h1')">🦿 宇树H1全尺寸</button>
+        <button id="scene_h1_2" class="mini" onclick="switchScene('h1_2')">🚀 宇树H1-2二代</button>
+        <button id="scene_go2" class="mini" onclick="switchScene('go2')">🐕 宇树Go2机器狗</button>
+        <button id="scene_franka" class="mini" onclick="switchScene('franka')">🎯 Franka 7轴力控臂</button>
+        <button id="scene_aloha" class="mini" onclick="switchScene('aloha')">👐 ALOHA 14轴双臂</button>
+        <button id="scene_cartpole_ppo" class="mini" onclick="switchScene('cartpole_ppo')">⚖️ PPO导轨倒立摆</button>
+        <button id="scene_bio_exploded_cad" class="mini" onclick="switchScene('bio_exploded_cad')">🔩 螺丝级谐波+手指台</button>
       </div>
       <span id="runBanner" style="font-size:11.5px;color:#fbbf24;"></span>
     </div>
@@ -738,42 +745,91 @@ HTML_STUDIO = r"""<!DOCTYPE html>
   <!-- RIGHT: Five-Dimension Positive Robot Engineering Tabs -->
   <div class="design-col">
     <div class="dim-tabs">
-      <button class="dim-tab active" id="dtab_1" onclick="openDimTab(1)">🔩 01_螺丝与<br>微观装配</button>
+      <button class="dim-tab active" id="dtab_1" onclick="openDimTab(1)">🔩 01_全机解剖<br>与逐件拆装</button>
       <button class="dim-tab" id="dtab_2" onclick="openDimTab(2)">🧬 02_仿生五指<br>与生物轨迹</button>
       <button class="dim-tab" id="dtab_3" onclick="openDimTab(3)">⚡ 03_芯片总线<br>18M-JEPA</button>
       <button class="dim-tab" id="dtab_4" onclick="openDimTab(4)">👁️ 04_主动双目<br>与手眼视觉</button>
       <button class="dim-tab" id="dtab_5" onclick="openDimTab(5)">🛠️ 05_故障注入<br>与工程排障</button>
     </div>
 
-    <!-- ==================== DIMENSION 1: MICRO SCREW & EXPLODED ASSEMBLY ==================== -->
+    <!-- ==================== DIMENSION 1: UNIVERSAL ROBOT INTERNAL ANATOMY & PER-PART DISASSEMBLY/ASSEMBLY ==================== -->
     <div class="dim-pane active" id="dpane_1">
-      <div class="sec-box">
+      <div class="sec-box" style="border-color:#38bdf8;">
         <div class="sec-title">
-          <span>💥 关节模组 + 仿生肌腱手指 3D 实时爆炸拆解与螺钉拧紧工序</span>
-          <button class="primary mini" onclick="triggerCrossStarAnim()">▶ 3D演示 8×M3 对角十字拧紧</button>
+          <span>🧊 全机器人 3D 内部结构透视与逐件拆装总控台</span>
+          <span class="badge b-ok" id="anatSummaryBadge">正在加载零件树...</span>
+        </div>
+        <div style="font-size:11.1px;color:#94a3b8;line-height:1.44;">
+          顶部切换<b>任意一款机器人</b>（Bio-Rover / 宇树G1·H1·H1-2·Go2 / Franka / ALOHA / 倒立摆），均可直接透视其内部<b>算力主板、动力电池、6轴IMU、每个关节内的FOC环形板、紫铜绕组定子、钕铁硼永磁转子、谐波/行星减速器与法兰螺钉</b>，并支持<b>整机爆炸、单零件独立拆出/装回、从第1件逐级组装动画</b>！
+        </div>
+
+        <div style="display:flex;gap:5px;flex-wrap:wrap;">
+          <button class="warn mini" onclick="anatCmd({disassemble_all:true})">💥 一键全机拆散</button>
+          <button class="emerald mini" onclick="anatCmd({assemble_all:true})">🧩 一键全机组装复原</button>
+          <button class="primary mini" id="btnAnatWizard" onclick="toggleAssemblyWizard()">🎬 从零逐件组装动画</button>
+          <button class="mini" onclick="anatCmd({wizard_step_delta:-1})" title="拆退一步">◀ 上一步</button>
+          <button class="mini" onclick="anatCmd({wizard_step_delta:1})" title="装进一步">下一步 ▶</button>
+          <button class="mini" id="btnStandFreeze" onclick="toggleStandFreeze()" title="切换静态立姿拆装架与带电动态透视运转">🛠️ 静态拆装架: 关</button>
+        </div>
+
+        <div class="slider-row">
+          <span class="lbl">💥 整机爆炸拆解度</span>
+          <input type="range" id="slExplode" min="0" max="100" step="2" value="0" oninput="onExplodeSlide(this.value)" />
+          <span class="val" id="valExplode">0%</span>
         </div>
         <div class="slider-row">
-          <span class="lbl">3D 轴向爆炸拆解度</span>
-          <input type="range" id="slExplode" min="0" max="100" step="2" value="72" oninput="onExplodeSlide(this.value)" />
-          <span class="val" id="valExplode">72%</span>
+          <span class="lbl">🔍 外壳 X-Ray 透视</span>
+          <input type="range" id="slXray" min="0" max="95" step="3" value="0" oninput="onXraySlide(this.value)" />
+          <span class="val" id="valXray">0%</span>
         </div>
-        <div style="display:grid;grid-template-columns:136px 1fr;gap:10px;align-items:center;background:#060c19;padding:8px;border-radius:8px;border:1px solid #18294c;">
-          <svg id="boltSvg" viewBox="0 0 130 130" width="130" height="130"></svg>
-          <div style="font-size:11.3px;color:#cbd5e1;line-height:1.52;">
-            <div style="color:#fbbf24;font-weight:700;margin-bottom:3px;">📐 ISO 4762 法兰螺钉对角十字序（防谐波柔轮偏心铁律）</div>
-            <div>拧紧顺序：<code style="color:#34d399;">#1 → #5 → #3 → #7 → #2 → #6 → #4 → #8</code></div>
-            <div>两步扭矩：初拧 <b>0.60 N·m</b> 贴合定心 → 终拧 <b>1.45 N·m</b> + <b>乐泰 Loctite 243</b> 中强度螺纹锁固胶（2.5mm 内六角扭力批）。</div>
-            <div style="color:#93c5fd;margin-top:3px;">💡 点击上方按钮将自动切入 3D 爆炸视图逐颗动画锁紧螺钉！</div>
+
+        <!-- Progress bar -->
+        <div style="background:#060c18;border:1px solid #1b3159;border-radius:6px;padding:5px 8px;">
+          <div style="display:flex;justify-content:space-between;font-size:10.8px;color:#cbd5e1;margin-bottom:3px;">
+            <span id="anatProgLabel">装配完整度：100%</span>
+            <span id="anatStepLabel" style="color:#fbbf24;">点击下方任意零件即可单独拆出或镜头特写</span>
+          </div>
+          <div style="height:6px;background:#0f172a;border-radius:4px;overflow:hidden;">
+            <div id="anatProgBar" style="height:100%;width:100%;background:linear-gradient(90deg,#38bdf8,#34d399);transition:width 0.18s;"></div>
           </div>
         </div>
+
+        <!-- Selected Part Live Inspector -->
+        <div id="activePartInspector" style="display:none;background:#071124;border:1px solid #f59e0b;border-radius:8px;padding:8px 10px;font-size:11.2px;line-height:1.48;"></div>
       </div>
 
+      <!-- Hierarchical Per-Part Disassembly / Assembly Tree -->
       <div class="sec-box">
         <div class="sec-title">
-          <span>🔩 核心紧固件与机电零件逐件安装 SOP（点击条目联动 3D 特写）</span>
-          <button class="emerald mini" onclick="openStudioDoc('bio_pack')">📂 打开 08_图纸与螺丝BOM包</button>
+          <span>🗂️ 当前机器人全部内部零件与外护甲独立拆装清单</span>
+          <input id="anatSearchInp" type="text" placeholder="🔍 搜零件(定子/转子/谐波/电池/主板...)" oninput="renderAnatomyPartsTree()"
+            style="width:185px;background:#050a16;border:1px solid #243b6b;color:#f8fafc;padding:3px 8px;border-radius:6px;font-size:11px;outline:none;" />
         </div>
-        <div class="part-list" id="screwSpecList"></div>
+        <div id="anatCatFilters" style="display:flex;gap:4px;flex-wrap:wrap;"></div>
+        <div id="anatPartsTree" style="display:flex;flex-direction:column;gap:5px;max-height:340px;overflow-y:auto;padding-right:3px;"></div>
+      </div>
+
+      <!-- Micro Screw Cross-Star Torque SOP Reference -->
+      <div class="sec-box">
+        <div class="sec-title">
+          <span>🔩 微观谐波法兰 8×M3×12 对角十字拧紧工序 & 紧固件 BOM</span>
+          <div style="display:flex;gap:5px;">
+            <button class="primary mini" onclick="triggerCrossStarAnim()">▶ 3D演示8×M3拧紧</button>
+            <button class="emerald mini" onclick="openStudioDoc('bio_pack')">📂 08_图纸BOM包</button>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:126px 1fr;gap:8px;align-items:center;background:#060c19;padding:7px;border-radius:8px;border:1px solid #18294c;">
+          <svg id="boltSvg" viewBox="0 0 130 130" width="122" height="122"></svg>
+          <div style="font-size:11px;color:#cbd5e1;line-height:1.48;">
+            <div style="color:#fbbf24;font-weight:700;margin-bottom:2px;">📐 ISO 4762 法兰螺钉对角十字序（防谐波柔轮偏心铁律）</div>
+            <div>拧紧顺序：<code style="color:#34d399;">#1 → #5 → #3 → #7 → #2 → #6 → #4 → #8</code></div>
+            <div>两步扭矩：初拧 <b>0.60 N·m</b> 定心 → 终拧 <b>1.45 N·m</b> + <b>Loctite 243</b> 螺纹锁固胶。</div>
+          </div>
+        </div>
+        <details style="margin-top:4px;">
+          <summary style="cursor:pointer;font-size:11.3px;color:#93c5fd;font-weight:600;">📋 展开查看 9 项核心紧固件安装力矩与防错警示表</summary>
+          <div class="part-list" id="screwSpecList" style="margin-top:6px;"></div>
+        </details>
       </div>
     </div>
 
@@ -1093,14 +1149,185 @@ function openDimTab(idx) {
   }
 }
 
+const ALL_ROBOT_SCENES = ['bio_rover', 'g1', 'h1', 'h1_2', 'go2', 'franka', 'aloha', 'cartpole_ppo', 'bio_exploded_cad'];
+let anatomyCatalog = null;
+let activeAnatCat = 'ALL';
+let explodeTimer = null, xrayTimer = null;
+
 function switchScene(sc) {
   currentLiveScene = sc;
-  document.getElementById('scene_bio_rover').classList.toggle('active', sc === 'bio_rover');
-  document.getElementById('scene_bio_exploded_cad').classList.toggle('active', sc === 'bio_exploded_cad');
-  if (sc === 'bio_rover' || sc === 'bio_exploded_cad') {
-    document.getElementById('baselineSelect').value = '';
-  }
+  ALL_ROBOT_SCENES.forEach(k => {
+    const btn = document.getElementById('scene_' + k);
+    if (btn) btn.classList.toggle('active', k === sc);
+  });
   send3D({ scene: sc });
+  // Poll new scene's anatomy catalog as soon as OpenGL finishes compiling the new robot
+  setTimeout(() => loadAnatomyCatalog(sc), 260);
+  setTimeout(() => loadAnatomyCatalog(sc), 750);
+}
+
+async function loadAnatomyCatalog(expectedScene = null) {
+  try {
+    const r = await fetch('/api/anatomy/catalog');
+    const d = await r.json();
+    if (expectedScene && d.scene_id !== expectedScene) return;
+    anatomyCatalog = d;
+    syncAnatomyControlsFromCatalog(d);
+    renderAnatomyCatFilters();
+    renderAnatomyPartsTree();
+    renderSelectedPartInspector();
+  } catch (e) {}
+}
+
+async function anatCmd(payload) {
+  try {
+    const r = await fetch('/api/anatomy/control', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload),
+    });
+    const d = await r.json();
+    if (d && d.parts) {
+      anatomyCatalog = d;
+      syncAnatomyControlsFromCatalog(d);
+      renderAnatomyPartsTree();
+      renderSelectedPartInspector();
+    }
+  } catch (e) {}
+}
+
+function syncAnatomyControlsFromCatalog(d) {
+  if (!d) return;
+  const exPct = Math.round((d.global_explode || 0) * 100);
+  const xrPct = Math.round((d.xray_ratio || 0) * 100);
+  const slEx = document.getElementById('slExplode');
+  const slXr = document.getElementById('slXray');
+  if (slEx && document.activeElement !== slEx) slEx.value = exPct;
+  if (slXr && document.activeElement !== slXr) slXr.value = xrPct;
+  document.getElementById('valExplode').textContent = exPct + '%';
+  document.getElementById('valXray').textContent = xrPct + '%';
+
+  const sfBtn = document.getElementById('btnStandFreeze');
+  if (sfBtn) {
+    sfBtn.textContent = d.stand_freeze ? '🛠️ 静态拆装架: 开 (点击切回带电运转)' : '⚡ 带电动态运转中 (点击切静态拆装架)';
+    sfBtn.classList.toggle('warn', !!d.stand_freeze);
+  }
+  const wzBtn = document.getElementById('btnAnatWizard');
+  if (wzBtn) {
+    wzBtn.textContent = d.wizard_playing ? '⏹ 暂停逐件组装动画' : '🎬 从零逐件组装动画';
+    wzBtn.classList.toggle('warn', !!d.wizard_playing);
+  }
+  const badge = document.getElementById('anatSummaryBadge');
+  if (badge && d.total_parts !== undefined) {
+    badge.textContent = `共 ${d.total_parts} 件 (内部核心 ${d.internal_parts || 0} + 外护甲 ${d.shell_parts || 0})`;
+  }
+}
+
+function renderAnatomyCatFilters() {
+  const box = document.getElementById('anatCatFilters');
+  if (!box || !anatomyCatalog || !anatomyCatalog.parts) return;
+  const parts = anatomyCatalog.parts;
+  const cats = Array.from(new Set(parts.map(p => p.category))).sort();
+  if (activeAnatCat !== 'ALL' && !cats.includes(activeAnatCat)) activeAnatCat = 'ALL';
+  let html = `<button class="mini ${activeAnatCat === 'ALL' ? 'active' : ''}" onclick="activeAnatCat='ALL';renderAnatomyCatFilters();renderAnatomyPartsTree()">全部 (${parts.length})</button>`;
+  cats.forEach(c => {
+    const cnt = parts.filter(p => p.category === c).length;
+    const shortLbl = c.replace(/^\d+_/, '');
+    html += `<button class="mini ${activeAnatCat === c ? 'active' : ''}" onclick="activeAnatCat='${c}';renderAnatomyCatFilters();renderAnatomyPartsTree()">${shortLbl} (${cnt})</button>`;
+  });
+  box.innerHTML = html;
+}
+
+function renderSelectedPartInspector() {
+  const box = document.getElementById('activePartInspector');
+  if (!box || !anatomyCatalog || !anatomyCatalog.parts) return;
+  const pid = anatomyCatalog.selected_part_id;
+  const p = (anatomyCatalog.parts || []).find(x => x.part_id === pid);
+  if (!p) { box.style.display = 'none'; return; }
+  box.style.display = 'block';
+  const dis = !!p.disassembled;
+  box.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+      <span style="color:#fde047;font-weight:700;">🔎 [装配序 #${p.step_order}/${anatomyCatalog.total_parts}] ${p.name}</span>
+      <div style="display:flex;gap:5px;">
+        <button class="mini ${dis ? 'emerald' : 'warn'}" onclick="anatCmd({toggle_part:'${p.part_id}',disassembled:${!dis}})">
+          ${dis ? '🧩 装回原位' : '🔧 拆出此零件'}
+        </button>
+        <button class="mini primary" onclick="anatCmd({select_part:'${p.part_id}'})">🎯 镜头特写</button>
+      </div>
+    </div>
+    <div style="color:#93c5fd;margin-top:3px;"><b>材料/芯片规格：</b>${p.spec_material}</div>
+    <div style="color:#cbd5e1;margin-top:2px;"><b>装配工艺与紧固要求：</b>${p.assembly_tip}</div>
+  `;
+}
+
+function renderAnatomyPartsTree() {
+  const tree = document.getElementById('anatPartsTree');
+  if (!tree || !anatomyCatalog || !anatomyCatalog.parts) return;
+  const kw = (document.getElementById('anatSearchInp').value || '').trim().toLowerCase();
+  const filtered = anatomyCatalog.parts.filter(p => {
+    if (activeAnatCat !== 'ALL' && p.category !== activeAnatCat) return false;
+    if (kw && !(p.name.toLowerCase().includes(kw) || p.spec_material.toLowerCase().includes(kw) || p.body_name.toLowerCase().includes(kw))) return false;
+    return true;
+  });
+
+  if (!filtered.length) {
+    tree.innerHTML = '<div style="font-size:11.5px;color:#94a3b8;padding:10px;">未匹配到对应零件，请清空搜索词或切换分类。</div>';
+    return;
+  }
+
+  // Group by category for clean subsystem batch disassembly/assembly
+  const groups = {};
+  filtered.forEach(p => { (groups[p.category] = groups[p.category] || []).push(p); });
+  let html = '';
+  Object.keys(groups).sort().forEach(cat => {
+    const arr = groups[cat];
+    const disCnt = arr.filter(x => x.disassembled).length;
+    html += `
+      <div style="background:#060d1d;border:1px solid #1b3158;border-radius:7px;padding:5px 8px;margin-top:3px;display:flex;justify-content:space-between;align-items:center;gap:6px;">
+        <span style="font-size:11.2px;font-weight:700;color:#7dd3fc;">📂 ${cat} <span style="color:#94a3b8;font-weight:400;">(已拆 ${disCnt}/${arr.length})</span></span>
+        <div style="display:flex;gap:4px;">
+          <button class="mini warn" style="padding:2px 6px;font-size:10.5px;" onclick="anatCmd({category_action:{category:'${cat}',disassembled:true}})">拆开本组</button>
+          <button class="mini emerald" style="padding:2px 6px;font-size:10.5px;" onclick="anatCmd({category_action:{category:'${cat}',disassembled:false}})">装回本组</button>
+        </div>
+      </div>`;
+    arr.forEach(p => {
+      const isSel = p.part_id === anatomyCatalog.selected_part_id;
+      const dis = !!p.disassembled;
+      const typeBadge = p.is_shell
+        ? '<span class="badge b-ext" style="font-size:9.8px;padding:1px 6px;">外护甲</span>'
+        : '<span class="badge b-wait" style="font-size:9.8px;padding:1px 6px;">内部核心</span>';
+      html += `
+        <div class="part-item ${isSel ? 'active' : ''}" style="padding:6px 8px;display:flex;justify-content:space-between;align-items:center;gap:6px;${dis ? 'border-color:#f59e0b;background:#131b2e;' : ''}"
+             onclick="anatCmd({select_part:'${p.part_id}'})">
+          <div style="min-width:0;flex:1;">
+            <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+              <span style="font-family:Consolas,monospace;font-size:10.5px;color:#64748b;">#${p.step_order}</span>
+              ${typeBadge}
+              <span style="font-size:11.5px;font-weight:600;color:${dis ? '#fde047' : '#f1f5f9'};">${p.name}</span>
+            </div>
+            <div style="font-size:10.3px;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;">${p.spec_material}</div>
+          </div>
+          <div style="display:flex;gap:4px;flex-shrink:0;" onclick="event.stopPropagation()">
+            <button class="mini ${dis ? 'emerald' : 'warn'}" style="padding:3px 8px;font-size:10.8px;"
+                    onclick="anatCmd({toggle_part:'${p.part_id}',disassembled:${!dis}})">
+              ${dis ? '🧩 装回' : '🔧 拆开'}
+            </button>
+          </div>
+        </div>`;
+    });
+  });
+  tree.innerHTML = html;
+}
+
+function toggleStandFreeze() {
+  const cur = !!(anatomyCatalog && anatomyCatalog.stand_freeze);
+  anatCmd({ stand_freeze: !cur });
+}
+
+function toggleAssemblyWizard() {
+  const playing = !!(anatomyCatalog && anatomyCatalog.wizard_playing);
+  if (playing) anatCmd({ stop_wizard: true });
+  else anatCmd({ start_assembly_wizard: true });
 }
 
 function setCamPreset(cp) { sendBio({ camera_preset: cp }); }
@@ -1140,8 +1367,19 @@ function drawBoltCircle(seatedStep = 8, animating = false) {
 
 function onExplodeSlide(val) {
   document.getElementById('valExplode').textContent = val + '%';
-  if (currentLiveScene !== 'bio_exploded_cad') switchScene('bio_exploded_cad');
-  sendBio({ explode_ratio: parseFloat(val) / 100.0 });
+  const ratio = parseFloat(val) / 100.0;
+  if (currentLiveScene === 'bio_exploded_cad') {
+    sendBio({ explode_ratio: ratio });
+  }
+  clearTimeout(explodeTimer);
+  explodeTimer = setTimeout(() => anatCmd({ global_explode: ratio }), 45);
+}
+
+function onXraySlide(val) {
+  document.getElementById('valXray').textContent = val + '%';
+  const ratio = parseFloat(val) / 100.0;
+  clearTimeout(xrayTimer);
+  xrayTimer = setTimeout(() => anatCmd({ xray_ratio: ratio }), 45);
 }
 
 function triggerCrossStarAnim() {
@@ -1649,6 +1887,45 @@ async function pollLive3DTelemetry() {
     document.getElementById('hudStats').innerHTML = Object.entries(st)
       .map(([k, v]) => `<span class="hud-stat">${k}: ${v}</span>`).join('');
 
+    if (t.scene && ALL_ROBOT_SCENES.includes(t.scene) && t.scene !== currentLiveScene) {
+      currentLiveScene = t.scene;
+      ALL_ROBOT_SCENES.forEach(k => {
+        const btn = document.getElementById('scene_' + k);
+        if (btn) btn.classList.toggle('active', k === t.scene);
+      });
+      loadAnatomyCatalog(t.scene);
+    }
+
+    if (t.anatomy && t.anatomy.total_parts) {
+      const a = t.anatomy;
+      document.getElementById('anatProgLabel').textContent =
+        `整机装配完整度：${a.assembled_pct}% (${a.assembled_count}/${a.total_parts} 件在位)`;
+      document.getElementById('anatProgBar').style.width = a.assembled_pct + '%';
+      if (a.wizard_step_label) {
+        document.getElementById('anatStepLabel').textContent = '🔧 当前步骤: ' + a.wizard_step_label;
+      }
+      if (!anatomyCatalog || anatomyCatalog.scene_id !== a.scene_id) {
+        loadAnatomyCatalog(a.scene_id);
+      } else {
+        const prevDis = JSON.stringify(anatomyCatalog.parts.filter(p => p.disassembled).map(p => p.part_id));
+        const nextDisSet = new Set(a.disassembled_ids || []);
+        const nextDis = JSON.stringify(Array.from(nextDisSet));
+        const selChanged = anatomyCatalog.selected_part_id !== a.selected_part_id;
+        anatomyCatalog.global_explode = a.global_explode;
+        anatomyCatalog.xray_ratio = a.xray_ratio;
+        anatomyCatalog.stand_freeze = a.stand_freeze;
+        anatomyCatalog.wizard_playing = a.wizard_playing;
+        anatomyCatalog.wizard_cursor = a.wizard_cursor;
+        anatomyCatalog.selected_part_id = a.selected_part_id;
+        syncAnatomyControlsFromCatalog(anatomyCatalog);
+        if (prevDis !== nextDis || selChanged) {
+          anatomyCatalog.parts.forEach(p => { p.disassembled = nextDisSet.has(p.part_id); });
+          renderAnatomyPartsTree();
+          renderSelectedPartInspector();
+        }
+      }
+    }
+
     const eye = t.eye || {};
     if (eye.min_depth_m !== undefined) document.getElementById('eyeMinTag').textContent = `最近深度: ${eye.min_depth_m} m`;
     const objs = eye.objects || [];
@@ -1850,6 +2127,7 @@ async function refreshAll(force = false) {
 }
 
 loadBioMeta();
+loadAnatomyCatalog();
 pollLive3DTelemetry();
 setInterval(pollLive3DTelemetry, 450);
 refreshAll(true);

@@ -90,7 +90,8 @@ def build_bio_jepa_rover_model(
     return_xml: bool = False,
     custom_obj_boxes: list[dict[str, Any]] | None = None,
     custom_obj_half_z: float = 0.024,
-) -> mujoco.MjModel | tuple[mujoco.MjModel, str]:
+    inject_anatomy: bool = False,
+) -> mujoco.MjModel | tuple[mujoco.MjModel, Any]:
     """Compose Bio-JEPA-Rover v1 using MuJoCo MjSpec (Mobile Omni-Base + Spine + Active Stereo Head + UR5e + Shadow Hand)."""
     ur5e_xml = MENAGERIE_DIR / "universal_robots_ur5e" / "ur5e.xml"
     hand_xml = MENAGERIE_DIR / "shadow_hand" / "right_hand.xml"
@@ -372,6 +373,12 @@ def build_bio_jepa_rover_model(
             objname=f"arm_sh_rh_{tcode}",
         )
 
+    anatomy_bps: dict[str, dict[str, Any]] = {}
+    if inject_anatomy:
+        from universal_robot_anatomy import inject_internal_anatomy
+
+        anatomy_bps = inject_internal_anatomy(parent_spec, "bio_rover")
+
     model = parent_spec.compile()
     # Calibrate 20 Shadow Hand tendon/joint servos to physical Dyneema SK78 stiffness & human clamping force
     hand_suffixes = [
@@ -386,6 +393,8 @@ def build_bio_jepa_rover_model(
         model.actuator_forcerange[aid] = [-15.0, 15.0]
     if return_xml:
         return model, parent_spec.to_xml()
+    if inject_anatomy:
+        return model, anatomy_bps
     return model
 
 
